@@ -107,3 +107,7 @@ Optional JVM properties, disabled by default:
 - `-Dgg2.celeritas.fallbackRetainMiB=1`: release fallback CPU scratch larger than 1 MiB after 120 idle flips with no pending data. Range 0–16 MiB; 0 disables trimming. Does not change mapped GPU memory or fences.
 
 27 dedicated JUnit methods and existing probes remain mandatory, including the new fallback-retention probe and arena relocation failure tests. See [R8 audit](docs/R8-RENDERER-AUDIT.md), [hardware validation](docs/HARDWARE-VALIDATION.md), and [development handoff](docs/DEVELOPMENT-HANDOFF.md). Dynamic Lights and Distant Horizons optimization projects are explicitly deferred. No measured FPS claim.
+
+## R9 core lighting and render-list candidate
+
+R9 adds 15 exact-context transformations (159 total) and five dedicated JUnit methods (32 total). Packed RGB scalar multiplication uses independent integer lanes without altering alpha or rounding. Ambient-occlusion corner weights reuse complements; the worker-local smooth-light cache clears only initialized face slots. Render lists allocate block-entity and dynamic-sort arrays lazily. Compact and vanilla-like vertex encoders use direct packed-light extraction. All R9 changes are active by default; no new options, external dependencies, quality changes or PGO. See [R9 audit](docs/R9-RENDERER-AUDIT.md). R8 CI passed (47861270570); R9 pending. Dynamic Lights and Distant Horizons remain deferred.

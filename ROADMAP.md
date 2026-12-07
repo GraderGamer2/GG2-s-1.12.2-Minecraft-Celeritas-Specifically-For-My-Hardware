@@ -96,7 +96,8 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Add optional fallback CPU scratch trimming after 120 idle flips and forward mapped flip to fallback; no pending-data release or fence changes.
 - [x] Delay secondary translucent projection and optimize one-element rebuild candidate selection, preserve equivalence and unread array tail.
 - [x] Add mesh append success/failure checks, simulated arena allocation/copy failure injection in both modes, fallback idle-retention probe and one dedicated selection test (27 total, 144 transformations).
-- [ ] Verify R8 CI/release; physical game and real GL/native validation. Use R7 as rollback.
+- [x] Verify R8 CI/release (47861270570).
+- [ ] Physical game and real GL/native validation.
 - [ ] Measure R3–R8 independent options, kernel throughput/assembly, actual frame times, GPU stalls and allocator tradeoffs before choosing defaults. Broader SIMD, full multi-facing scatter/gather and RDNA2 shader specialization need target evidence; no arbitrary quality reductions or PGO.
 
 ## Explicitly deferred companion projects
@@ -105,3 +106,10 @@ Distant Horizons fork is intentionally deferred by owner.
 - [ ] Distant Horizons 1.12.2: separate future project; keep current configuration and compatibility, no changes without owner direction.
 
 Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.
+
+## R9 core lighting and render-list candidate
+
+- [x] Packed RGB multiplier, shared AO complement arithmetic, active-face invalidation mask, lazy rare render-list arrays, direct packed light extraction. 15 new guarded transformations; 159 total.
+- [x] Add five dedicated equivalence/lifecycle tests (32 total), retain all prior CI gates.
+- [ ] Verify R9 CI/release; R8 rollback. Physical profiling and in-game compatibility remain outstanding.
+- [ ] Continue only evidence-based improvements; no forced SIMD for four-element AO weights, no speculative RDNA2 instructions or GPU synchronization changes. Dynamic Lights and DH remain deferred until explicitly requested.

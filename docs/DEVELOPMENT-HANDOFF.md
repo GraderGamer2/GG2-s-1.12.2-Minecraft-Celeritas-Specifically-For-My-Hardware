@@ -1,4 +1,4 @@
-# Development handoff (R8)
+# Development handoff (R9)
 
 Repository: https://github.com/GraderGamer2/GG2-s-1.12.2-Minecraft-Celeritas-Specifically-For-My-Hardware
 
@@ -19,3 +19,6 @@ R1–R2: automation, mesh growth boundary, allocation reduction, render batches,
 
 ## Next meaningful work
 Verify R8 first, fix any failed gates without disabling tests. Then prioritize actual physical profiling: default R7 vs R8, individual opt-in flags from hardware guide, CPU/GPU frametimes and native memory, actual Vector API module availability/throughput/assembly, RadeonSI shader and fence behavior, world reload and Dynamic Lights/DH compatibility. Do not automatically enable experimental switches. Universal zero-copy/multi-facing scatter-gather, broad SIMD geometry/lighting and real RDNA2 specialization need consumer audit and physical measurements. Avoid speculative complexity; no need to chase arbitrary patch counts. User can continue in fresh chat with repository URL and this handoff.
+
+## R9 continuation update
+R8 passed CI/release, run 47861270570. R9 staged: 159 mandatory transformations, 32 dedicated JUnit tests, five new tests for packed RGB, all AO directions, active face cache lifecycle, lazy render-list arrays, direct light packing. R9 status must be checked live before claiming completion; R8 is last verified fallback. Read docs/R9-RENDERER-AUDIT.md. User specifically wants remaining core improvements before physical profiling where defensible, but Dynamic Lights and DH later. No new JVM options in R9. No hardware measurements or claims of AVX2/driver gains. Preserve all release gates. Earlier R8 status text above is historical.

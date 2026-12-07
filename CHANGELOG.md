@@ -85,3 +85,11 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Optional idle fallback CPU scratch release and mapped-to-fallback flip forwarding; preserve GPU fences and defaults.
 - Delay secondary projection for rejected translucent relations; linear minimum fast path for one requested rebuild candidate.
 - 15 new guarded transformations (144 total), 27 dedicated JUnit methods; new mesh/arena failure checks and fallback retention probe. R7 successful (47858690624). R8 compilation and tests pending. Dynamic Lights and DH deferred.
+
+## R9 core lighting and render-list candidate (staged)
+
+- Packed RGB single-factor multiplication, original integer rounding and alpha retained.
+- Share AO complement arithmetic; invalidate only initialized AO face data at position change.
+- Allocate block-entity and dynamic-sort list arrays only when first used.
+- Direct packed-light byte extraction in compact and vanilla-like formats.
+- 159 transformations (15 new), 32 dedicated JUnit tests (5 new); all earlier tests retained. R8 CI passed (47861270570), R9 pending. No new options or measured performance claims.
