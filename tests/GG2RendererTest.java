@@ -544,4 +544,80 @@ public final class GG2RendererTest {
             for(int i=0;i<expected;i++) for(var f:fields) assertEquals(f.getLong(original.get(i)),f.getLong(actual.get(i)));
         }
     }
+
+    @Test
+    void cachedIntersectionNeighborsMatchScalarGraph() throws Exception {
+        var method=org.embeddedt.embeddium.impl.render.chunk.sorting.PartitionTree.class
+                .getDeclaredMethod("decrementNeighbors",long[].class,int.class,int.class,boolean[].class,int[].class);
+        method.setAccessible(true);
+        Random rng=new Random(680);
+        for(int trial=0;trial<1500;trial++) {
+            int n=32+rng.nextInt(225), words=(n+63)>>>6;
+            long[] edges=new long[n*words];
+            boolean[][] original=new boolean[n][n];
+            int[] degree=new int[n];
+            for(int i=0;i<n;i++) for(int j=i+1;j<n;j++) {
+                if(rng.nextInt(8)!=0) continue;
+                original[i][j]=original[j][i]=true;
+                edges[i*words+(j>>>6)]|=1L<<(j&63);
+                edges[j*words+(i>>>6)]|=1L<<(i&63);
+                degree[i]++;degree[j]++;
+            }
+            int[] expected=degree.clone(), actual=degree.clone();
+            boolean[] primary=new boolean[n];
+            for(int step=0;step<n;step++) {
+                int best=-1;
+                for(int i=0;i<n;i++) if(expected[i]>0&&(best<0||expected[i]>expected[best])) best=i;
+                if(best<0) break;
+                primary[best]=true;
+                expected[best]=actual[best]=0;
+                for(int j=0;j<n;j++) if(!primary[j]&&original[best][j]) expected[j]--;
+                method.invoke(null,edges,words,best,primary,actual);
+                assertArrayEquals(expected,actual);
+            }
+        }
+    }
+
+    @Test
+    void queuePriorityAndShutdownPreserveAcceptedJobs() throws Exception {
+        Class<?> queueType=Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobQueue");
+        Class<?> jobType=Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobTyped");
+        var queueCtor=queueType.getDeclaredConstructor();
+        var jobCtor=jobType.getDeclaredConstructors()[0];
+        queueCtor.setAccessible(true);jobCtor.setAccessible(true);
+        var add=queueType.getDeclaredMethod("add",jobType,long.class);
+        var poll=queueType.getDeclaredMethod("pollJob");
+        var shutdown=queueType.getDeclaredMethod("shutdown");
+        for(var m:new Method[]{add,poll,shutdown}) m.setAccessible(true);
+        Object queue=queueCtor.newInstance();
+        Object a=jobCtor.newInstance(null,null),b=jobCtor.newInstance(null,null),c=jobCtor.newInstance(null,null);
+        add.invoke(queue,a,5L);add.invoke(queue,b,Long.MIN_VALUE);add.invoke(queue,c,5L);
+        assertSame(b,poll.invoke(queue));assertSame(a,poll.invoke(queue));assertSame(c,poll.invoke(queue));
+        assertNull(poll.invoke(queue));
+        for(int trial=0;trial<100;trial++) {
+            Object q=queueCtor.newInstance();
+            var accepted=new ArrayList<Object>();
+            var failure=new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            var start=new java.util.concurrent.CountDownLatch(1);
+            Thread producer=new Thread(()->{
+                try {
+                    start.await();
+                    for(int i=0;i<100;i++) {
+                        Object j=jobCtor.newInstance(null,null);
+                        try { add.invoke(q,j,0L); accepted.add(j); }
+                        catch(java.lang.reflect.InvocationTargetException e) {
+                            if(!(e.getCause() instanceof IllegalStateException)) throw e;
+                            break;
+                        }
+                    }
+                } catch(Throwable t) { failure.set(t); }
+            });
+            producer.start();start.countDown();
+            var drained=(java.util.Collection<?>)shutdown.invoke(q);
+            producer.join();
+            assertNull(failure.get());
+            assertEquals(accepted,new ArrayList<>(drained));
+            assertNull(poll.invoke(q));
+        }
+    }
 }

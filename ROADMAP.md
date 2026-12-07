@@ -47,7 +47,19 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Implement 32 guarded transformations; total 64. Preserve previous patches, source identity and naming.
 - [x] Stage 21 dedicated JUnit tests, existing boundary/patch probes, additional opt-in scratch trim probe and standalone actual NativeBuffer Java-side lifecycle probe with deterministic allocation test double.
 - [x] Add opt-in compact-before-growth and scratch memory retention policy; preserve default policies. Add packed color scalar fallback and bound optional adaptive controller growth.
-- [ ] Verify R4 full CI build, tests and release. Verify physical gameplay, Dynamic Lights/DH, and frame pacing with unchanged settings.
+- [x] Verify R4 full CI build, tests and release (47836963005).
+- [ ] Verify physical gameplay, Dynamic Lights/DH, and frame pacing with unchanged settings.
 - [ ] Compare packed color scalar vs SWAR throughput with JMH or physical profiler, inspect Java 25 C2 generated code and measure explicit SIMD candidates before introducing incubator API dependencies or native ISA-specific code. SWAR is scalar packed-lane arithmetic, not AVX2.
 - [ ] Profile real native memory copying and allocator behavior, GL fence waits, arena compaction vs growth, shader/draw cache and upload stalls. Do not transfer ownership or remove required mesh copies, change fences, or force new allocator/worker policies without evidence.
 - [ ] Profile lighting, texture uploads, translucent dependency traversal and occlusion traversal before changing actual visibility, shading or invalidation semantics. No quality reductions, no PGO. Distant Horizons project remains deferred.
+
+## R5 architectural candidate
+
+- [x] Inspect the exact upstream native allocator, GPU arena, translucent partition/dependency paths, shader cache and GLSL sampling, worker queue and metrics, existing lighting and GL fence handling.
+- [x] Stage 25 additional mandatory transformations; retain all 64 prior transformations. Optional bounded native pool, indexed arena and intersection cache, with original default policies; shader fallback and cleanup, last-option lookup cache and queue shutdown race correction.
+- [x] Extend isolated NativeBuffer test-double probe for pool reuse, limits, stale keys, failed copy, leaked allocation and concurrent release; add actual arena/segment test-double probe for both indexed and linear search, upload and relocation; add graph and queue tests (23 dedicated JUnit methods total).
+- [ ] Verify R5 CI and release; test default R5 with actual modpack and compare each optional policy independently.
+- [ ] Explicit Java 25 Vector API/AVX2: compare actual C2-generated assembly/throughput, validate compatible packaging and exact arithmetic before introducing incubator modules or native ISA-specific code. R4 SWAR is already implemented, but is not AVX2.
+- [ ] Zero-copy mesh ownership: current createMesh contract allows repeated independent copies and worker scratch reuse; redesign only after auditing every consumer and borrowed-view lifetime, and testing real native memory. Pooling reuses released allocation storage, not zero-copy transfer.
+- [ ] GPU synchronization and RDNA2 shader performance: profile real OpenGL fence waits, driver shader assembly, fragment workloads, cache hit rate and bandwidth. R5 removes unused fallback shader work but does not alter fences, lighting arithmetic, texture sample count or visibility semantics. Test actual GL variants, dynamic lights and DH.
+- [ ] Profile allocator/arena and graph policy tradeoffs and contention before changing defaults. Do not force worker or shader settings. Distant Horizons project remains deferred.

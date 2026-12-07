@@ -60,3 +60,15 @@ Additional optional JVM properties (default rendering settings unchanged):
 - `-Dgg2.celeritas.maxRetainedScratchKiB=1024`: example per-buffer retention target, disabled by default (0). Oversized scratch is released only after 32 consecutive low-usage sections, not while in use; subsequent allocation is lazy.
 
 R3 adaptive scheduling remains opt-in. R4 adds a one-worker-count-per-frame limit on target increases in that optional mode, while allowing immediate decreases. Explicit worker settings remain untouched. See [R4 audit](docs/R4-RENDERER-AUDIT.md).
+
+## R5 architectural candidate
+
+R5 retains all 64 R1–R4 transformations and adds 25 guarded transformations (89 total). It introduces an optional bounded exact-size native allocation cache, optional size/offset-indexed GPU arena free segments, optional bounded translucency intersection bitsets, atomic chunk-job shutdown/drain, last shader-option lookup caching, partial shader compilation cleanup, and an atlas fallback shader fast path. The latter preserves texture filtering, color precision, derivative placement and sample selection. The default allocator, arena selection and translucency policy remain unchanged. No actual RadeonSI benchmark claim.
+
+Additional optional JVM properties (disabled by default):
+
+- `-Dgg2.celeritas.nativePoolMiB=8`: exact-size reuse of explicitly freed native allocations; 0–32 MiB, at most 64 entries, each at most 1 MiB. Total allocated native bytes include cached allocations. The cache is trimmed at renderer deletion and before emergency forced reclamation.
+- `-Dgg2.celeritas.indexFreeSegments=true`: indexed best-fit GPU arena search; equal-size ties retain the lowest offset (original traversal order). May trade tree maintenance for faster search.
+- `-Dgg2.celeritas.cacheIntersections=true`: bounded symmetric intersection bitsets for translucent partition groups of 32–2048 quads. May trade up to 512 KiB of temporary storage per group for fewer repeated intersection tests.
+
+All three properties are independent. Start with defaults; measure each separately on the actual target. Twenty-three dedicated JUnit methods and isolated native lifecycle/pool, mesh and arena probes are mandatory. See [R5 audit](docs/R5-RENDERER-AUDIT.md).

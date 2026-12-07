@@ -471,36 +471,6 @@
       "after": "    static void decrementNeighbors(long[] edges, int words, int best, boolean[] primary, int[] degree) {\n        int base = best * words;\n        for (int word = 0; word < words; word++) {\n            long remaining = edges[base + word];\n            while (remaining != 0) {\n                int j = (word << 6) + Long.numberOfTrailingZeros(remaining);\n                if (!primary[j]) degree[j]--;\n                remaining &= remaining - 1;\n            }\n        }\n    }\n\n    private static boolean intersects(QuadSet quads, int p, int q) {"
     },
     {
-      "id": "metrics-running-sum-field",
-      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
-      "before": "        private int nextInsertPoint = 0;",
-      "after": "        private int nextInsertPoint = 0;\n        private long observationSum;"
-    },
-    {
-      "id": "metrics-running-sum",
-      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
-      "before": "            if (observations.size() < MAX_OBSERVATIONS) {\n                observations.add(observation);\n            } else {\n                observations.set(nextInsertPoint++, observation);",
-      "after": "            this.observationSum += observation;\n            if (observations.size() < MAX_OBSERVATIONS) {\n                observations.add(observation);\n            } else {\n                this.observationSum -= observations.set(nextInsertPoint++, observation);"
-    },
-    {
-      "id": "metrics-scan-minmax-only",
-      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
-      "before": "            var iter = observations.iterator();\n            long sum = 0;\n            long min = Long.MAX_VALUE;",
-      "after": "            var iter = observations.iterator();\n            long min = Long.MAX_VALUE;"
-    },
-    {
-      "id": "metrics-sum-hoist",
-      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
-      "before": "                long observation = iter.nextLong();\n                sum += observation;\n                min = Math.min(min, observation);",
-      "after": "                long observation = iter.nextLong();\n                min = Math.min(min, observation);"
-    },
-    {
-      "id": "metrics-sum-report",
-      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
-      "before": "            return new MetricStats(sum / count, max, min);",
-      "after": "            return new MetricStats(this.observationSum / count, max, min);"
-    },
-    {
       "id": "shader-last-options-cache-fields",
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
       "before": "    protected GlProgram<ChunkShaderInterface> activeProgram;",
@@ -535,6 +505,36 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobQueue.java",
       "before": "        this.isRunning.set(false);\n\n        while (this.semaphore.tryAcquire()) {\n            var task = this.getNextTask();\n\n            if (task != null) {\n                list.add(task);\n            }\n        }",
       "after": "        synchronized (this.jobs) {\n            this.isRunning.set(false);\n            // No accepted job can be added after this drain.\n            ChunkJob task;\n            while ((task = this.jobs.poll()) != null) list.add(task);\n            this.semaphore.drainPermits();\n        }"
+    },
+    {
+      "id": "pool-trim-renderer-delete",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/region/RenderRegionManager.java",
+      "before": "        this.regions.clear();\n        this.stagingBuffer.delete(commandList);",
+      "after": "        this.regions.clear();\n        this.stagingBuffer.delete(commandList);\n        org.embeddedt.embeddium.impl.common.util.NativeBuffer.trimPool();"
+    },
+    {
+      "id": "shader-atlas-fallback-before-bounds",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_sampling.glsl",
+      "before": "    uint flags = texelFetch(u_AtlasEdgeMask, cell, 0).r;\n\n    vec2 origin = vec2(cell) * CELERITAS_ATLAS_CELL_SIZE;",
+      "after": "    uint flags = texelFetch(u_AtlasEdgeMask, cell, 0).r;\n\n    // The fallback path never reads these bounds.\n    if ((flags & EDGE_MASK_FALLBACK) != 0u) {\n        return false;\n    }\n\n    vec2 origin = vec2(cell) * CELERITAS_ATLAS_CELL_SIZE;"
+    },
+    {
+      "id": "shader-atlas-valid-return",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_sampling.glsl",
+      "before": "    return (flags & EDGE_MASK_FALLBACK) == 0u;\n}\n\n// The UV range",
+      "after": "    return true;\n}\n\n// The UV range"
+    },
+    {
+      "id": "shader-fallback-skip-footprint",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_sampling.glsl",
+      "before": "    vec2 du = dFdx(uv);\n    vec2 dv = dFdy(uv);\n    vec2 texelScreenSize = sqrt(du * du + dv * dv);\n    float biasScale = exp2(bias);\n\n    if (!_atlas_load_bounds(uv)) {\n        return _sample_native(tex, uv, du * biasScale, dv * biasScale);\n    }\n\n#ifdef CELERITAS_TEX_FILTER_RGSS",
+      "after": "    vec2 du = dFdx(uv);\n    vec2 dv = dFdy(uv);\n    float biasScale = exp2(bias);\n\n    if (!_atlas_load_bounds(uv)) {\n        return _sample_native(tex, uv, du * biasScale, dv * biasScale);\n    }\n\n    // Derivatives remain above the divergent branch; only pure arithmetic moves.\n    vec2 texelScreenSize = sqrt(du * du + dv * dv);\n#ifdef CELERITAS_TEX_FILTER_RGSS"
+    },
+    {
+      "id": "shader-cleanup-partial-compilation",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
+      "before": "        loadedShaders.add(ShaderLoader.loadShader(ShaderType.VERTEX,\n                \"sodium:\" + path + \".vsh\", constants, generatedSources));\n\n        loadedShaders.add(ShaderLoader.loadShader(ShaderType.FRAGMENT,\n                \"sodium:\" + path + \".fsh\", constants, generatedSources));\n\n        try {\n            var builder = GlProgram.builder(\"sodium:chunk_shader\");",
+      "after": "        try {\n            loadedShaders.add(ShaderLoader.loadShader(ShaderType.VERTEX,\n                    \"sodium:\" + path + \".vsh\", constants, generatedSources));\n\n            loadedShaders.add(ShaderLoader.loadShader(ShaderType.FRAGMENT,\n                    \"sodium:\" + path + \".fsh\", constants, generatedSources));\n\n            var builder = GlProgram.builder(\"sodium:chunk_shader\");"
     }
   ]
 }

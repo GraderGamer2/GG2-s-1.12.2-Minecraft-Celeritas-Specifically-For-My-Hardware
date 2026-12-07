@@ -115,7 +115,76 @@ public final class NativeLifecycleProbe {
         try { action.run(); throw new AssertionError("expected exception"); }
         catch(IllegalStateException expected) {}
     }
+    static void poolProbe() throws Exception {
+        empty();
+        var first=new NativeBuffer(32);
+        Reference<?> stale=key(first);
+        first.free();
+        check(tracked()==0 && LWJGL.liveCount()==1 && NativeBuffer.getTotalAllocated()==32);
+        var second=new NativeBuffer(32);
+        check(tracked()==1 && LWJGL.liveCount()==1 && NativeBuffer.getTotalAllocated()==32);
+        fails(first::free);
+        fails(first::getDirectBuffer);
+        stale.enqueue();
+        NativeBuffer.reclaim(false);
+        second.getDirectBuffer().putInt(0,123);
+        check(second.getDirectBuffer().getInt(0)==123);
+        second.free();
+        var distinct=new NativeBuffer(64);
+        check(LWJGL.liveCount()==2 && NativeBuffer.getTotalAllocated()==96);
+        distinct.free();
+        NativeBuffer.trimPool();
+        empty();
+
+        // Retention bounded by slots and byte limit; leak recovery never pools.
+        NativeBuffer[] many=new NativeBuffer[80];
+        for(int i=0;i<many.length;i++) many[i]=new NativeBuffer(32768);
+        for(var buffer:many) buffer.free();
+        check(tracked()==0 && NativeBuffer.getTotalAllocated()<=1024*1024
+                && LWJGL.liveCount()<=32);
+        NativeBuffer.trimPool();
+        empty();
+        var huge=new NativeBuffer(1024*1024+1);
+        huge.free();
+        empty();
+        var leaked=new NativeBuffer(64);
+        key(leaked).enqueue();
+        NativeBuffer.reclaim(false);
+        empty();
+
+        ByteBuffer src=ByteBuffer.allocateDirect(32);
+        LWJGL.failCopy=true;
+        fails(()->NativeBuffer.copy(src));
+        LWJGL.failCopy=false;
+        check(tracked()==0);
+        NativeBuffer.trimPool();
+        empty();
+
+        for(int i=0;i<100;i++) {
+            var b=new NativeBuffer(32);
+            var gate=new CountDownLatch(1);
+            var accepted=new AtomicInteger();
+            var rejected=new AtomicInteger();
+            var unexpected=new AtomicReference<Throwable>();
+            Runnable release=()->{
+                try { gate.await(); b.free(); accepted.incrementAndGet(); }
+                catch(IllegalStateException expected) { rejected.incrementAndGet(); }
+                catch(Throwable error) { unexpected.compareAndSet(null,error); }
+            };
+            Thread a=new Thread(release),c=new Thread(release);
+            a.start();c.start();gate.countDown();a.join();c.join();
+            check(accepted.get()==1 && rejected.get()==1 && unexpected.get()==null);
+            check(tracked()==0 && LWJGL.liveCount()==1);
+        }
+        NativeBuffer.trimPool();
+        empty();
+        System.out.println("NativeBuffer opt-in pool probe passed");
+    }
     public static void main(String[] args) throws Exception {
+        if(Integer.getInteger("gg2.celeritas.nativePoolMiB",0)>0) {
+            poolProbe();
+            return;
+        }
         empty();
         for(int i=0;i<10000;i++) {
             var b=new NativeBuffer(16);
@@ -174,6 +243,7 @@ public final class NativeLifecycleProbe {
         classes.mkdir()
         subprocess.run(["javac", "-d", str(classes), *map(str, root.rglob("*.java")), str(ACTUAL)], check=True)
         subprocess.run(["java", "-cp", str(classes), "NativeLifecycleProbe"], check=True)
+        subprocess.run(["java", "-Dgg2.celeritas.nativePoolMiB=1", "-cp", str(classes), "NativeLifecycleProbe"], check=True)
 
 
 if __name__ == "__main__":

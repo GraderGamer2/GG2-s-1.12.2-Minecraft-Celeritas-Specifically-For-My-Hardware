@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Compile real patched arena/segment with in-memory GL command doubles.
+
+Checks best-fit selection, tie order, free index updates and relocation bytes.
+Does not simulate GPU concurrency, fences, driver timings or allocation costs.
+"""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+source=pathlib.Path(sys.argv[1]).resolve(strict=True)
+base="org.embeddedt.embeddium.impl."
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp)
+    def write(package,name,body):
+        path=root/package.replace(".","/")/(name+".java")
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text("package "+package+";\n"+body,encoding="utf-8")
+    write(base+"gl.buffer","GlBuffer","public class GlBuffer { public byte[] bytes; }")
+    write(base+"gl.buffer","GlMutableBuffer","public class GlMutableBuffer extends GlBuffer {}")
+    write(base+"gl.buffer","GlBufferUsage","public enum GlBufferUsage { STATIC_DRAW }")
+    write(base+"gl.device","CommandList","""
+import org.embeddedt.embeddium.impl.gl.buffer.*;
+public class CommandList {
+    public GlMutableBuffer createMutableBuffer() { return new GlMutableBuffer(); }
+    public void allocateStorage(GlMutableBuffer b,long size,GlBufferUsage usage) { b.bytes=new byte[Math.toIntExact(size)]; }
+    public void copyBufferSubData(GlBuffer src,GlBuffer dst,long read,long write,long size) {
+        System.arraycopy(src.bytes,Math.toIntExact(read),dst.bytes,Math.toIntExact(write),Math.toIntExact(size));
+    }
+    public void deleteBuffer(GlBuffer b) { b.bytes=null; }
+}
+""")
+    write(base+"common.util","NativeBuffer","""
+import java.nio.ByteBuffer;
+public class NativeBuffer {
+    private final ByteBuffer data;
+    public NativeBuffer(int size) { data=ByteBuffer.allocate(size); }
+    public int getLength() { return data.capacity(); }
+    public ByteBuffer getDirectBuffer() { return data.duplicate(); }
+}
+""")
+    write(base+"gl.arena","PendingUpload","""
+import org.embeddedt.embeddium.impl.common.util.NativeBuffer;
+public class PendingUpload {
+    private final NativeBuffer data;
+    private GlBufferSegment segment;
+    public PendingUpload(NativeBuffer data) { this.data=data; }
+    public NativeBuffer getDataBuffer() { return data; }
+    public void setResult(GlBufferSegment result) { if(segment!=null)throw new AssertionError();segment=result; }
+    public GlBufferSegment getResult() { return segment; }
+}
+""")
+    write(base+"gl.arena.staging","StagingBuffer","""
+import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.buffer.GlBuffer;
+import java.nio.ByteBuffer;
+public class StagingBuffer {
+    public void enqueueCopy(CommandList c,ByteBuffer data,GlBuffer dst,long offset) {
+        data.duplicate().get(dst.bytes,Math.toIntExact(offset),data.remaining());
+    }
+    public void flush(CommandList c) {}
+}
+""")
+    write(base+"gl.arena","ArenaProbe","""
+import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.arena.staging.StagingBuffer;
+import org.embeddedt.embeddium.impl.common.util.NativeBuffer;
+import java.lang.reflect.*;
+import java.util.*;
+public class ArenaProbe {
+    static void check(boolean b) { if(!b)throw new AssertionError(); }
+    static final int STRIDE=4;
+    static final Field HEAD,INDEX,CAPACITY;
+    static final Method FIND,ALLOC,RESIZE,ASSERT;
+    static {
+        try {
+            HEAD=GlBufferArena.class.getDeclaredField("head");
+            INDEX=GlBufferArena.class.getDeclaredField("freeIndex");
+            CAPACITY=GlBufferArena.class.getDeclaredField("capacity");
+            FIND=GlBufferArena.class.getDeclaredMethod("findFree",int.class);
+            ALLOC=GlBufferArena.class.getDeclaredMethod("alloc",int.class);
+            RESIZE=GlBufferArena.class.getDeclaredMethod("resize",CommandList.class,int.class);
+            ASSERT=GlBufferArena.class.getDeclaredMethod("checkAssertions0");
+            for(var f:new Field[]{HEAD,INDEX,CAPACITY})f.setAccessible(true);
+            for(var m:new Method[]{FIND,ALLOC,RESIZE,ASSERT})m.setAccessible(true);
+        }catch(Exception e){throw new AssertionError(e);}
+    }
+    static GlBufferSegment linear(GlBufferArena a,int size)throws Exception {
+        GlBufferSegment best=null;
+        for(var s=(GlBufferSegment)HEAD.get(a);s!=null;s=s.getNext()){
+            if(s.isFree()&&s.getLength()>=size&&(best==null||s.getLength()<best.getLength()))best=s;
+        }
+        return best;
+    }
+    static void validate(GlBufferArena a,Map<GlBufferSegment,Byte> live)throws Exception {
+        ASSERT.invoke(a);
+        int offset=0,free=0,used=0;
+        var index=(Map<?,?>)INDEX.get(a);
+        for(var s=(GlBufferSegment)HEAD.get(a);s!=null;s=s.getNext()){
+            check(s.getOffset()==offset && s.getLength()>0);
+            if(s.isFree()){
+                free++;
+                if(index!=null)check(index.get(((long)s.getLength()<<32)|Integer.toUnsignedLong(s.getOffset()))==s);
+            }else{
+                used+=s.getLength();
+                check(live.containsKey(s));
+                byte value=live.get(s);
+                for(int i=s.getOffset()*STRIDE;i<s.getEnd()*STRIDE;i++)check(a.getBufferObject().bytes[i]==value);
+            }
+            offset=s.getEnd();
+        }
+        check(offset==CAPACITY.getInt(a));
+        check((long)used*STRIDE==a.getDeviceUsedMemoryL());
+        if(index!=null)check(index.size()==free);
+    }
+    public static void main(String[] args)throws Exception {
+        var c=new CommandList();
+        var a=new GlBufferArena(c,STRIDE,256,new StagingBuffer());
+        var live=new LinkedHashMap<GlBufferSegment,Byte>();
+        var rng=new Random(7735);
+        RESIZE.invoke(a,c,128);
+        for(int step=0;step<10000;step++){
+            if(!live.isEmpty()&&(live.size()>32||rng.nextInt(3)==0)){
+                var entries=new ArrayList<>(live.keySet());
+                var s=entries.get(rng.nextInt(entries.size()));
+                live.remove(s);a.free(s);
+            }else{
+                int size=1+rng.nextInt(48);
+                var expected=linear(a,size);
+                check(FIND.invoke(a,size)==expected);
+                if(expected==null){
+                    int used=(int)(a.getDeviceUsedMemoryL()/STRIDE);
+                    RESIZE.invoke(a,c,Math.max(CAPACITY.getInt(a),used+size+16));
+                    expected=linear(a,size);
+                }
+                int expectedOffset=expected.getEnd()-size;
+                byte value=(byte)rng.nextInt(256);
+                var data=new NativeBuffer(size*STRIDE);
+                var view=data.getDirectBuffer();
+                while(view.hasRemaining())view.put(value);
+                var upload=new PendingUpload(data);
+                check(!a.upload(c,java.util.stream.Stream.of(upload)));
+                var s=upload.getResult();
+                check(s.getOffset()==expectedOffset&&s.getLength()==size);
+                live.put(s,value);
+            }
+            if(step%31==0){
+                int used=(int)(a.getDeviceUsedMemoryL()/STRIDE);
+                RESIZE.invoke(a,c,used+rng.nextInt(100));
+            }
+            validate(a,live);
+            for(int size=1;size<=48;size+=7)check(FIND.invoke(a,size)==linear(a,size));
+        }
+        for(var s:live.keySet())a.free(s);
+        live.clear();validate(a,live);
+        a.delete(c);
+        var index=(Map<?,?>)INDEX.get(a);
+        check(index==null||index.isEmpty());
+        System.out.println("Arena index/relocation probe passed");
+    }
+}
+""")
+    actual=source/"common/src/main/java"/base.replace(".","/")/"gl/arena"
+    classes=root/"classes"
+    classes.mkdir()
+    subprocess.run(["javac","-d",str(classes),*map(str,root.rglob("*.java")),
+                    str(actual/"GlBufferArena.java"),str(actual/"GlBufferSegment.java")],check=True)
+    for options in [[],["-Dgg2.celeritas.indexFreeSegments=true"]]:
+        subprocess.run(["java",*options,"-cp",str(classes),base+"gl.arena.ArenaProbe"],check=True)

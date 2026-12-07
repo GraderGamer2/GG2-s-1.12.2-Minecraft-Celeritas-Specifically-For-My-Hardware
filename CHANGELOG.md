@@ -48,3 +48,12 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Mapped staging: respect source position in wrapped slices and coalesce contiguous pending copies as they arrive; existing fences and flush accounting unchanged.
 - Adaptive scheduler: bound target increases in optional mode; immediate decreases and default fixed behavior retained.
 - 64 mandatory transformations; 21 dedicated JUnit tests plus patch/mesh and NativeBuffer lifecycle probes. No hardware performance claims. R3 CI passed (47833812423); R4 CI pending at staging.
+
+## R5 architectural candidate (staged)
+
+- Optional exact-size native allocation reuse (bounded to 0–32 MiB, 64 slots, 1 MiB per allocation); preserve live-plus-cached accounting, exact-once release and GC leak fallback. Trim on renderer deletion and emergency collection.
+- Optional size/offset ordered free-segment index for GPU arenas, preserving original best-fit and equal-size tie order through split/merge/resize/delete.
+- Optional symmetric intersection bitsets for bounded translucent partition groups, preserving scalar graph degrees and primary-selection order.
+- Atomic job submission and shutdown drain close acceptance/cancellation race; preserve priority and FIFO order.
+- Cache last shader option/program lookup; clean up partial shader creation failures. Move unused atlas bounds and footprint arithmetic out of fallback shader path without moving derivatives or changing samples.
+- Extend tests to 23 dedicated JUnit methods and both pool and arena modes in isolated probes. 89 mandatory transformations, all R1–R4 retained. R4 workflow passed; R5 build pending at staging. No hardware measurements, actual zero-copy transfer or explicit AVX2 backend.
