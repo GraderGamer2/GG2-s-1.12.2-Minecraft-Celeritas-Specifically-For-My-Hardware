@@ -734,4 +734,145 @@ public final class GG2RendererTest {
             assertArrayEquals(Arrays.copyOfRange(before,1,before.length),Arrays.copyOfRange(keys,1,keys.length));
         }
     }
+
+    @Test
+    void packedRgbMultiplyMatchesOriginal() {
+        Random rng=new Random(7735);
+        for(int trial=0;trial<100000;trial++){
+            int a=rng.nextInt(), b=rng.nextInt(), factor=b&255;
+            int expected=a&0xFF000000;
+            for(int channel=0;channel<3;channel++){
+                int shift=channel*8;
+                expected|=((((a>>>shift)&255)*factor+255)>>>8)<<shift;
+            }
+            assertEquals(expected,org.embeddedt.embeddium.api.util.ColorMixer.mulSingleWithoutAlpha(a,b));
+        }
+        for(int channel=0;channel<3;channel++) for(int value=0;value<256;value++) for(int b=0;b<256;b++){
+            int a=0xAB000000|(value<<(8*channel));
+            int expected=0xAB000000|(((value*b+255)>>>8)<<(8*channel));
+            assertEquals(expected,org.embeddedt.embeddium.api.util.ColorMixer.mulSingleWithoutAlpha(a,b));
+        }
+    }
+
+    @Test
+    void aoWeightsMatchOriginalAllDirections() throws Exception {
+        Class<?> type=Class.forName("org.embeddedt.embeddium.impl.model.light.smooth.AoNeighborInfo");
+        Method method=type.getDeclaredMethod("calculateCornerWeights",float.class,float.class,float.class,float[].class);
+        method.setAccessible(true);
+        Random rng=new Random(680);
+        for(Object value:type.getEnumConstants()){
+            String name=((Enum<?>)value).name();
+            for(int trial=0;trial<10000;trial++){
+                float x=rng.nextFloat(),y=rng.nextFloat(),z=rng.nextFloat();
+                if(trial%10==0){x=Float.intBitsToFloat(rng.nextInt());y=Float.intBitsToFloat(rng.nextInt());z=Float.intBitsToFloat(rng.nextInt());}
+                float u,v;
+                switch(name){
+                    case "POS_X": u=z;v=1f-y;break;
+                    case "POS_Y": u=z;v=x;break;
+                    case "POS_Z": u=y;v=1f-x;break;
+                    case "NEG_X": u=z;v=y;break;
+                    case "NEG_Y": u=z;v=1f-x;break;
+                    case "NEG_Z": u=1f-x;v=y;break;
+                    default: throw new AssertionError(name);
+                }
+                float[] expected=name.equals("POS_Z")
+                    ?new float[]{u*v,(1f-u)*v,(1f-u)*(1f-v),u*(1f-v)}
+                    :new float[]{v*u,v*(1f-u),(1f-v)*(1f-u),(1f-v)*u};
+                float[] actual=new float[4];
+                method.invoke(value,x,y,z,actual);
+                for(int i=0;i<4;i++)assertEquals(Float.floatToIntBits(expected[i]),Float.floatToIntBits(actual[i]));
+            }
+        }
+    }
+
+    @Test
+    void aoActiveFaceCacheInvalidationPreservesLifecycle() throws Exception {
+        var cache=new org.embeddedt.embeddium.impl.model.light.data.LightDataAccess(){
+            @Override protected int compute(int x,int y,int z){return packAO(1f)|packBL(5)|packSL(9);}
+        };
+        cache.reset(0,0,0);
+        var pipe=new org.embeddedt.embeddium.impl.model.light.smooth.SmoothLightPipeline(cache,null,false);
+        Class<?> type=pipe.getClass();
+        var update=type.getDeclaredMethod("updateCachedData",long.class);
+        var get=type.getDeclaredMethod("getCachedFaceData",int.class,int.class,int.class,ModelQuadFacing.class,boolean.class);
+        var mask=type.getDeclaredField("activeFaces");
+        var faces=type.getDeclaredField("cachedFaceData");
+        update.setAccessible(true);get.setAccessible(true);mask.setAccessible(true);faces.setAccessible(true);
+        Object[] data=(Object[])faces.get(pipe);
+        Method has=data[0].getClass().getDeclaredMethod("hasLightData");
+        Method unpack=data[0].getClass().getDeclaredMethod("unpackLightData");
+        Method hasUnpacked=data[0].getClass().getDeclaredMethod("hasUnpackedLightData");
+        for(var method:new Method[]{has,unpack,hasUnpacked})method.setAccessible(true);
+        Random rng=new Random(91);
+        for(int trial=0;trial<1000;trial++){
+            update.invoke(pipe,(long)trial);
+            assertEquals(0,mask.getInt(pipe));
+            for(Object face:data){assertEquals(false,has.invoke(face));assertEquals(false,hasUnpacked.invoke(face));}
+            int expected=0;
+            for(var facing:ModelQuadFacing.values()){
+                if(!facing.isDirection())continue;
+                for(boolean offset:new boolean[]{true,false}){
+                    if(!rng.nextBoolean())continue;
+                    int index=facing.ordinal()+(offset?0:6);
+                    Object face=get.invoke(pipe,0,0,0,facing,offset);
+                    assertSame(data[index],face);
+                    assertEquals(true,has.invoke(face));
+                    unpack.invoke(face);
+                    expected|=1<<index;
+                }
+            }
+            update.invoke(pipe,(long)trial);
+            assertEquals(expected,mask.getInt(pipe));
+            for(int i=0;i<data.length;i++)assertEquals((expected&(1<<i))!=0,has.invoke(data[i]));
+        }
+        pipe.reset();
+        update.invoke(pipe,1001L);
+        assertEquals(0,mask.getInt(pipe));
+        for(Object face:data)assertEquals(false,has.invoke(face));
+    }
+
+    @Test
+    void lazyRenderListPreservesVisibleCategoriesAndOrder() throws Exception {
+        var type=org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderList.class;
+        int size=org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion.REGION_SIZE;
+        Field entities=type.getDeclaredField("sectionsWithEntities"),dynamic=type.getDeclaredField("sectionsNeedingDynamicSort");
+        entities.setAccessible(true);dynamic.setAccessible(true);
+        Random rng=new Random(7735);
+        for(int trial=0;trial<300;trial++){
+            var list=new org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderList(null);
+            List<List<Integer>> expected=List.of(new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),new ArrayList<>());
+            assertNull(entities.get(list));assertNull(dynamic.get(list));
+            for(int i=0;i<size;i++){
+                int flags=trial%3==0?rng.nextInt(4):rng.nextInt(16);
+                int index=rng.nextInt(size);
+                list.add(index,flags);
+                for(int bit=0;bit<4;bit++)if((flags&(1<<bit))!=0)expected.get(bit).add(index);
+            }
+            assertEquals(size,list.size());
+            var iterators=new org.embeddedt.embeddium.impl.util.iterator.ByteIterator[]{list.sectionsWithGeometryIterator(),list.sectionsWithSpritesIterator(),list.sectionsWithEntitiesIterator(),list.sectionsNeedingDynamicSortIterator()};
+            for(int bit=0;bit<4;bit++){
+                var actual=new ArrayList<Integer>();
+                var iter=iterators[bit];
+                if(iter!=null)while(iter.hasNext())actual.add(iter.nextByteAsInt());
+                assertEquals(expected.get(bit),actual);
+                assertEquals(expected.get(bit).isEmpty(),iter==null);
+            }
+            assertEquals(expected.get(2).isEmpty(),entities.get(list)==null);
+            assertEquals(expected.get(3).isEmpty(),dynamic.get(list)==null);
+            assertThrows(ArrayIndexOutOfBoundsException.class,()->list.add(0,15));
+        }
+    }
+
+    @Test
+    void directLightPackingPreservesOriginalBytes() throws Exception {
+        Random rng=new Random(680);
+        for(var type:new Class<?>[]{CompactChunkVertex.class,VanillaLikeChunkVertex.class}){
+            var method=type.getDeclaredMethod("encodeLight",int.class);method.setAccessible(true);
+            for(int i=0;i<100000;i++){
+                int light=rng.nextInt();
+                int expected=(light&255)|(((light>>16)&255)<<8);
+                assertEquals(expected,method.invoke(null,light));
+            }
+        }
+    }
 }

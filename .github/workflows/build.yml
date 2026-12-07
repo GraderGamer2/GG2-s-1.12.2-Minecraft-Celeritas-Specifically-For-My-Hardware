@@ -227,7 +227,7 @@ jobs:
           assert report["jar_validation"] == "passed"
           assert report["common_tests"]["total"] > report["common_tests"]["skipped"]
           assert not report["common_tests"]["failed"] and not report["common_tests"]["errors"]
-          assert report["common_tests"]["gg2_executed"] >= 27
+          assert report["common_tests"]["gg2_executed"] >= 32
           assert report["native_lifecycle_probe"] == "passed with allocation test double"
           assert report["native_pool_probe"] == "passed with allocation test double"
           assert report["arena_index_probe"] == "passed with command test double"
