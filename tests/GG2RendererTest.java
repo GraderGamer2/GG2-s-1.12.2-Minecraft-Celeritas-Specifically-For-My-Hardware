@@ -875,4 +875,73 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void cameraIntervalShiftMatchesOriginalFloorDivision() {
+        Random rng=new Random(7735);
+        for(int trial=0;trial<100000;trial++){
+            int camera=rng.nextInt(), minChunk=rng.nextInt(4000000)-2000000, size=1+rng.nextInt(16);
+            int maxChunk=minChunk+size-1, lower=Integer.MIN_VALUE,upper=Integer.MAX_VALUE;
+            for(int offset=-2;offset<=19;offset+=21){
+                int below=Math.floorDiv(camera-offset,16);
+                for(int i=0;i<=1;i++){
+                    int k=Math.max(minChunk,Math.min(below+i,maxChunk));
+                    int threshold=(k<<4)+offset;
+                    if(threshold<=camera)lower=Math.max(lower,threshold);
+                    else upper=Math.min(upper,threshold);
+                }
+            }
+            long expected=Integer.toUnsignedLong(lower)|((long)upper<<32);
+            assertEquals(expected,org.embeddedt.embeddium.impl.render.chunk.multidraw.BatchAssembler.cameraValidityInterval(camera,minChunk,size));
+        }
+    }
+
+    @Test
+    void quadUnionPreservesDegenerateAndNonfiniteBehavior(){
+        Random rng=new Random(680);
+        for(int trial=0;trial<5000;trial++){
+            int n=trial%129;
+            float[] bounds=new float[n*6],normals=new float[n*3];
+            for(int i=0;i<bounds.length;i++)bounds[i]=trial%7==0?Float.intBitsToFloat(rng.nextInt()):rng.nextFloat()*64f-32f;
+            for(int i=0;i<n;i++)if(rng.nextBoolean())normals[i*3]=1f;
+            if(n>0&&trial%5==0)normals[0]=Float.NaN;
+            var quads=new org.embeddedt.embeddium.impl.render.chunk.sorting.QuadSet(n,new float[n*3],bounds,normals,new float[n],new byte[n]);
+            float[] expected={Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY,Float.NEGATIVE_INFINITY};
+            for(int i=0;i<n;i++){
+                if(quads.isDegenerate(i))continue;
+                for(int axis=0;axis<3;axis++){
+                    expected[axis]=Math.min(expected[axis],bounds[i*6+axis]);
+                    expected[axis+3]=Math.max(expected[axis+3],bounds[i*6+axis+3]);
+                }
+            }
+            var actual=quads.union();
+            float[] observed={actual.minX(),actual.minY(),actual.minZ(),actual.maxX(),actual.maxY(),actual.maxZ()};
+            for(int axis=0;axis<6;axis++)assertEquals(Float.floatToIntBits(expected[axis]),Float.floatToIntBits(observed[axis]));
+        }
+    }
+
+    @Test
+    void translucentRecorderGrowsAndClearsWithoutLosingOrder(){
+        var recorder=new TranslucentQuadRecorder();
+        var quad=ChunkVertexEncoder.Vertex.uninitializedQuad();
+        for(int pass=0;pass<2;pass++){
+            int count=pass==0?2048:71;
+            for(int i=0;i<count;i++){
+                for(int j=0;j<4;j++){
+                    quad[j].x=i;quad[j].y=j&1;quad[j].z=(j>>>1)&1;
+                    recorder.capture(quad[j]);
+                }
+            }
+            var set=recorder.toQuadSet();
+            assertEquals(count,set.count());
+            for(int i=0;i<count;i++){
+                assertEquals((float)i,set.centers()[i*3]);
+                assertEquals(0.5f,set.centers()[i*3+1]);
+                assertEquals(0.5f,set.centers()[i*3+2]);
+            }
+            recorder.clear();
+            assertEquals(0,recorder.toQuadSet().count());
+            assertSame(SortState.NONE,recorder.getSortState());
+        }
+    }
 }
