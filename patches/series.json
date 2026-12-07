@@ -1099,6 +1099,30 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/SectionLattice.java",
       "before": "        for (int i = 0; i < src.length; i++) {\n            dst[i] = (int) (src[i] >>> FRAME_SHIFT);\n        }\n\n        return new VisibilitySnapshot",
       "after": "        if (src.length < 1024 || !org.embeddedt.embeddium.impl.render.chunk.sorting.VectorDistanceBridge.tryDecodeFrames(src, dst)) {\n            for (int i = 0; i < src.length; i++) {\n                dst[i] = (int) (src[i] >>> FRAME_SHIFT);\n            }\n        }\n\n        return new VisibilitySnapshot"
+    },
+    {
+      "id": "metrics-bounded-primitive-ring",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "        private final LongArrayList observations = new LongArrayList(128);\n        private int nextInsertPoint = 0;",
+      "after": "        private long[] observations = new long[128];\n        private int observationCount;\n        private int nextInsertPoint = 0;"
+    },
+    {
+      "id": "metrics-bounded-ring-growth",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            if (observations.size() < MAX_OBSERVATIONS) {\n                observations.add(observation);\n            } else {\n                observations.set(nextInsertPoint++, observation);",
+      "after": "            if (observationCount < MAX_OBSERVATIONS) {\n                if (observationCount == observations.length) {\n                    observations = java.util.Arrays.copyOf(observations, Math.min(MAX_OBSERVATIONS, observations.length * 2));\n                }\n                observations[observationCount++] = observation;\n            } else {\n                observations[nextInsertPoint++] = observation;"
+    },
+    {
+      "id": "metrics-bounded-ring-count",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            int count = observations.size();",
+      "after": "            int count = observationCount;"
+    },
+    {
+      "id": "metrics-bounded-ring-array",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            long[] values = observations.elements();",
+      "after": "            long[] values = observations;"
     }
   ]
 }

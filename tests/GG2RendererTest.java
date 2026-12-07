@@ -984,8 +984,10 @@ public final class GG2RendererTest {
     }
 
     @Test
-    void metricsGrowthAndRolloverMatchReferenceWindow(){
+    void metricsGrowthAndRolloverMatchReferenceWindow() throws Exception {
         var metrics=new org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobMetricsTracker.MetricsData();
+        var storage=metrics.getClass().getDeclaredField("observations");storage.setAccessible(true);
+        assertEquals(128,((long[])storage.get(metrics)).length);
         var reference=new java.util.ArrayDeque<Long>();
         Random rng=new Random(680);
         double ema=0;
@@ -1006,5 +1008,6 @@ public final class GG2RendererTest {
         }
         metrics.flipInterval();
         assertEquals(23000,metrics.getObservationsInLastTimeInterval());
+        assertEquals(10000,((long[])storage.get(metrics)).length);
     }
 }
