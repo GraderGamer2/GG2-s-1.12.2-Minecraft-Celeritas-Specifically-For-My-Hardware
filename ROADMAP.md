@@ -111,5 +111,15 @@ Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.
 
 - [x] Packed RGB multiplier, shared AO complement arithmetic, active-face invalidation mask, lazy rare render-list arrays, direct packed light extraction. 15 new guarded transformations; 159 total.
 - [x] Add five dedicated equivalence/lifecycle tests (32 total), retain all prior CI gates.
-- [ ] Verify R9 CI/release; R8 rollback. Physical profiling and in-game compatibility remain outstanding.
+- [x] Verify R9 CI/release (47867874005).
+- [ ] Physical profiling and in-game compatibility remain outstanding.
 - [ ] Continue only evidence-based improvements; no forced SIMD for four-element AO weights, no speculative RDNA2 instructions or GPU synchronization changes. Dynamic Lights and DH remain deferred until explicitly requested.
+
+## R10 draw commands and hardware execution candidate
+
+- [x] Reuse precomputed cull runs and tight nonuniform capacity bound; skip empty single runs; initialize only emitted indirect commands; preserve exact record layout and constructor failure cleanup.
+- [x] Linear geometry union offsets, hoisted parallel normal reference/array, smaller initial recorder capacity and redundant GLSL mask elimination.
+- [x] Optional vector parallel-plane classification/projection kernel and packaged Java25 equivalence/fallback check; diagnostic benchmark and one-shot target JVM flag inspection.
+- [x] 172 transformations, 35 dedicated JUnit tests and mandatory indirect batch byte/lifecycle probe; previous gates retained.
+- [ ] Verify R10 CI and release; R9 rollback. Physical A/B of optional SIMD, recorder growth/retention, direct versus indirect CPU/GPU time and shared-memory contention.
+- [ ] Further full scatter/gather zero-copy, native/GPU synchronization, actual RDNA2 ISA specialization and additional broad SIMD only with measured evidence. Core Celeritas first; Dynamic Lights and DH remain deferred. No PGO or forced flags.

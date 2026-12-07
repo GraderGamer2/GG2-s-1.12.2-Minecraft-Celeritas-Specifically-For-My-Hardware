@@ -30,3 +30,9 @@ The tool checks scalar equivalence and reports median kernel ns/quad for several
 - With transferExactMesh enabled, compare mergeIntoScratch=false vs true and the same meshTransferSlackKiB setting. Verify multiple facings, upload correctness, native memory and chunk rebuild throughput; first facing copy is skipped only for eligible allocations.
 - Compare fallbackRetainMiB=0 vs 1 during a burst of uploads followed by idle flips, then another burst. This affects fallback CPU scratch only and can trade repeated allocations for lower retained memory. Verify pending transfers are never lost.
 - Test arena relocation and world reload on real hardware; injected command exceptions are not real-driver validation. Preserve original settings until independent measurements justify a change.
+
+## R10 hardware execution checks
+
+Run `bash scripts/inspect-target-jvm.sh /path/to/bin/java -Xms8G -Xmx8G -XX:+UseZGC -XX:+UseCompactObjectHeaders` (or your actual options). This reports flags for a separate invocation, not the running game. Ryzen 7 7735HS supports AVX2; a normal HotSpot x86 runtime should detect it automatically. Check UseAVX, MaxVectorSize, SuperWord and tiered compilation rather than forcing options. The custom GG2 JRE source selects -march=znver3/-mtune=znver3, O3 and LTO for eligible native code and includes most available modules; installed JRE must still be checked. If AVX2 is automatically selected, -XX:UseAVX=2 is redundant; do not force AVX512 or disable tiered compilation. No -Xcomp or speculative compiler flags in production.
+
+Compare `-Dgg2.celeritas.vectorParallelKeys=true` with false independently, resolving the vector module only if present. The benchmark script now verifies and measures parallel keys as well as squared distances; kernel-only measurements are not FPS. Test scenes with many parallel translucent planes and varied cull masks, native allocation pressure and dense indirect batches. No change to GL fences or quality.

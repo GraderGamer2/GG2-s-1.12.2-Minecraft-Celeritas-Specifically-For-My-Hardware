@@ -1,4 +1,4 @@
-# Development handoff (R9)
+# Development handoff (R10)
 
 Repository: https://github.com/GraderGamer2/GG2-s-1.12.2-Minecraft-Celeritas-Specifically-For-My-Hardware
 
@@ -22,3 +22,6 @@ Verify R8 first, fix any failed gates without disabling tests. Then prioritize a
 
 ## R9 continuation update
 R8 passed CI/release, run 47861270570. R9 staged: 159 mandatory transformations, 32 dedicated JUnit tests, five new tests for packed RGB, all AO directions, active face cache lifecycle, lazy render-list arrays, direct light packing. R9 status must be checked live before claiming completion; R8 is last verified fallback. Read docs/R9-RENDERER-AUDIT.md. User specifically wants remaining core improvements before physical profiling where defensible, but Dynamic Lights and DH later. No new JVM options in R9. No hardware measurements or claims of AVX2/driver gains. Preserve all release gates. Earlier R8 status text above is historical.
+
+## R10 continuation update
+R9 CI passed run 47867874005. R10 staged with 172 transformations, 35 dedicated JUnit methods, indirect draw byte probe, optional parallel-projection SIMD and expanded diagnostic scripts. Read docs/R10-RENDERER-AUDIT.md. Verify R10 live before claiming success. R9 is verified fallback. User asked whether aggressive flags apply: no GCC flags for Java bytecode; the separate custom JRE source already uses Zen3 march/mtune, O3, LTO and effective-command audits. Verify installed JRE flags/module separately; no changes to that repo. No physical benchmark, no measured speed claims. Dynamic Lights and Distant Horizons later, not part of core work. Preserve previous gates and one consolidated build per revision.

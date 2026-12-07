@@ -93,3 +93,11 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Allocate block-entity and dynamic-sort list arrays only when first used.
 - Direct packed-light byte extraction in compact and vanilla-like formats.
 - 159 transformations (15 new), 32 dedicated JUnit tests (5 new); all earlier tests retained. R8 CI passed (47861270570), R9 pending. No new options or measured performance claims.
+
+## R10 draw commands and hardware execution candidate (staged)
+
+- Nonuniform draw capacity bounded by actual disjoint facing runs; reuse packed run table, skip empty single runs, replace floor division by 16 with exact signed shift.
+- Indirect records initialize only emitted entries; preserve complete five-word GL command layout, release native storage if buffer construction fails.
+- Linear geometry union offsets, hoisted parallel-order normal loads, smaller initial translucent recorder arrays; compact shader bit extraction simplification.
+- Optional 256-bit parallel-plane key/classification SIMD kernel with scalar fallback; extend packaged Java25 checks, diagnostic benchmarks and one-shot JVM flag inspector.
+- 13 new guarded transformations (172 total), 35 JUnit methods, indirect batch probe and all prior gates. R9 passed (47867874005), R10 pending. No changes to custom JRE or companion mods. No measured performance claims.

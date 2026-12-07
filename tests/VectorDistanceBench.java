@@ -75,6 +75,50 @@ public final class VectorDistanceBench {
         }
         return System.nanoTime()-begin;
     }
+    static long measureParallel(boolean simd,float[] centers,float[] normals,int[] group,float[] out,int iterations){
+        long begin=System.nanoTime();
+        for(int i=0;i<iterations;i++){
+            float cx=(i&255)*0.125f;
+            if(simd){
+                if(VectorDistanceBridge.tryParallelKeys(centers,normals,group,out,1f,0f,0f,cx,1.25f,2.5f,0.9999f)!=1)
+                    throw new AssertionError("parallel kernel did not activate");
+            }else{
+                for(int j=0;j<group.length;j++){
+                    int c=group[j]*3;
+                    float nx=1f,ny=0f,nz=0f;
+                    float dot=normals[c]*nx+normals[c+1]*ny+normals[c+2]*nz;
+                    if(Math.abs(dot)<0.9999f)throw new AssertionError("nonparallel benchmark input");
+                    out[j]=(nx*(centers[c]-cx)+ny*(centers[c+1]-1.25f)+nz*(centers[c+2]-2.5f))*(dot<0?1:-1);
+                }
+            }
+            sink=out[i%out.length];
+        }
+        return System.nanoTime()-begin;
+    }
+    static void benchmarkParallel(){
+        Random rng=new Random(19);
+        for(int n:new int[]{128,512,2048,8192}){
+            float[] centers=new float[n*3],normals=new float[n*3],out=new float[n];
+            int[] group=new int[n];
+            for(int i=0;i<n;i++){
+                group[i]=i;
+                normals[i*3]=rng.nextBoolean()?1f:-1f;
+                for(int a=0;a<3;a++)centers[i*3+a]=rng.nextFloat()*32f-16f;
+            }
+            for(int i=n-1;i>0;i--){int j=rng.nextInt(i+1),v=group[i];group[i]=group[j];group[j]=v;}
+            int iterations=Math.max(256,1000000/n);
+            for(int warm=0;warm<4;warm++){measureParallel(false,centers,normals,group,out,iterations);measureParallel(true,centers,normals,group,out,iterations);}
+            long[] scalarNs=new long[9],vectorNs=new long[9];
+            for(int trial=0;trial<9;trial++){
+                if((trial&1)==0){scalarNs[trial]=measureParallel(false,centers,normals,group,out,iterations);vectorNs[trial]=measureParallel(true,centers,normals,group,out,iterations);}
+                else{vectorNs[trial]=measureParallel(true,centers,normals,group,out,iterations);scalarNs[trial]=measureParallel(false,centers,normals,group,out,iterations);}
+            }
+            Arrays.sort(scalarNs);Arrays.sort(vectorNs);
+            double denom=(double)iterations*n;
+            System.out.printf(java.util.Locale.ROOT,"parallel quads=%d scalar=%.3f ns/quad vector=%.3f ns/quad ratio=%.3fx%n",
+                n,scalarNs[4]/denom,vectorNs[4]/denom,(double)scalarNs[4]/vectorNs[4]);
+        }
+    }
     public static void main(String[] args) {
         if(args.length==1 && args[0].equals("--fallback")) {
             float[] out={123f};
@@ -107,5 +151,6 @@ public final class VectorDistanceBench {
             System.out.printf(java.util.Locale.ROOT,"quads=%d scalar=%.3f ns/quad vector=%.3f ns/quad ratio=%.3fx%n",
                 n,scalarNs[4]/denom,vectorNs[4]/denom,(double)scalarNs[4]/vectorNs[4]);
         }
+        benchmarkParallel();
     }
 }
