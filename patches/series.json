@@ -385,6 +385,156 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
       "before": "        this.buffer = null;\n        this.capacity = 0;\n\n        this.resetSortState();",
       "after": "        this.buffer = null;\n        this.capacity = 0;\n        this.lowUsageSections = 0;\n\n        this.resetSortState();"
+    },
+    {
+      "id": "pool-bounded-exact-size",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "    private static final AtomicLong ALLOCATED = new AtomicLong();",
+      "after": "    private static final AtomicLong ALLOCATED = new AtomicLong();\n\n    // Optional bounded exact-size cache. ALLOCATED includes retained bytes.\n    private static final int POOL_LIMIT = Math.max(0, Math.min(32,\n            Integer.getInteger(\"gg2.celeritas.nativePoolMiB\", 0))) * 1024 * 1024;\n    private static final int POOL_MAX_ALLOCATION = 1024 * 1024;\n    private static final long[] POOL_ADDRESSES = new long[POOL_LIMIT == 0 ? 0 : 64];\n    private static final int[] POOL_LENGTHS = new int[POOL_ADDRESSES.length];\n    private static int poolCount, poolBytes;\n\n    private static synchronized long takePooled(int bytes) {\n        for (int i = poolCount - 1; i >= 0; i--) {\n            if (POOL_LENGTHS[i] == bytes) {\n                long address = POOL_ADDRESSES[i];\n                int last = --poolCount;\n                POOL_ADDRESSES[i] = POOL_ADDRESSES[last];\n                POOL_LENGTHS[i] = POOL_LENGTHS[last];\n                POOL_ADDRESSES[last] = 0;\n                POOL_LENGTHS[last] = 0;\n                poolBytes -= bytes;\n                return address;\n            }\n        }\n        return 0;\n    }\n\n    private static synchronized boolean offerPooled(long address, int bytes) {\n        if (bytes <= 0 || bytes > POOL_MAX_ALLOCATION || poolCount == POOL_ADDRESSES.length\n                || bytes > POOL_LIMIT - poolBytes) return false;\n        POOL_ADDRESSES[poolCount] = address;\n        POOL_LENGTHS[poolCount++] = bytes;\n        poolBytes += bytes;\n        return true;\n    }\n\n    public static synchronized void trimPool() {\n        while (poolCount > 0) {\n            int i = --poolCount;\n            LWJGL.nmemFree(POOL_ADDRESSES[i]);\n            ALLOCATED.addAndGet(-POOL_LENGTHS[i]);\n            POOL_ADDRESSES[i] = 0;\n            POOL_LENGTHS[i] = 0;\n        }\n        poolBytes = 0;\n    }"
+    },
+    {
+      "id": "pool-explicit-release-only",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "            this.trackingKey.clear();\n            deallocate(claimed);",
+      "after": "            this.trackingKey.clear();\n            claimed.checkFreed();\n            claimed.freed = true;\n            if (POOL_LIMIT == 0 || !offerPooled(claimed.address, claimed.length)) {\n                LWJGL.nmemFree(claimed.address);\n                ALLOCATED.addAndGet(-claimed.length);\n            }"
+    },
+    {
+      "id": "pool-emergency-drain",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        if (forceGc) {\n            System.gc();\n        }",
+      "after": "        if (forceGc) {\n            if (POOL_LIMIT != 0) trimPool();\n            System.gc();\n        }"
+    },
+    {
+      "id": "pool-reuse-exact-length",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "    private static BufferReference allocate(int bytes) {\n        long address = 0;\n        int attempts = 0;",
+      "after": "    private static BufferReference allocate(int bytes) {\n        if (POOL_LIMIT != 0 && bytes > 0 && bytes <= POOL_MAX_ALLOCATION) {\n            long pooled = takePooled(bytes);\n            if (pooled != 0) {\n                return new BufferReference(pooled, bytes, getStackTrace());\n            }\n        }\n        long address = 0;\n        int attempts = 0;"
+    },
+    {
+      "id": "arena-free-index-fields",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "    private GlBufferSegment head;",
+      "after": "    private GlBufferSegment head;\n    private static final boolean INDEX_FREE_SEGMENTS = Boolean.getBoolean(\"gg2.celeritas.indexFreeSegments\");\n    private final java.util.TreeMap<Long, GlBufferSegment> freeIndex =\n            INDEX_FREE_SEGMENTS ? new java.util.TreeMap<>() : null;\n\n    private static long freeKey(int length, int offset) {\n        return ((long) length << 32) | Integer.toUnsignedLong(offset);\n    }\n\n    private void indexAdd(GlBufferSegment segment) {\n        if (this.freeIndex != null) {\n            this.freeIndex.put(freeKey(segment.getLength(), segment.getOffset()), segment);\n        }\n    }\n\n    private void indexRemove(GlBufferSegment segment) {\n        if (this.freeIndex != null) {\n            this.freeIndex.remove(freeKey(segment.getLength(), segment.getOffset()));\n        }\n    }"
+    },
+    {
+      "id": "arena-free-index-resize",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        this.checkAssertions();\n    }\n\n    private List<PendingBufferCopyCommand> buildTransferList",
+      "after": "        if (this.freeIndex != null) {\n            this.freeIndex.clear();\n            if (this.head != null && this.head.isFree()) this.indexAdd(this.head);\n        }\n        this.checkAssertions();\n    }\n\n    private List<PendingBufferCopyCommand> buildTransferList"
+    },
+    {
+      "id": "arena-free-index-alloc-remove",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        GlBufferSegment result;\n\n        if (a.getLength() == size) {",
+      "after": "        GlBufferSegment result;\n        this.indexRemove(a);\n\n        if (a.getLength() == size) {"
+    },
+    {
+      "id": "arena-free-index-alloc-split",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "            a.setLength(a.getLength() - size);\n            a.setNext(b);\n\n            result = b;",
+      "after": "            a.setLength(a.getLength() - size);\n            a.setNext(b);\n            this.indexAdd(a);\n\n            result = b;"
+    },
+    {
+      "id": "arena-free-index-find",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        GlBufferSegment entry = this.head;\n        GlBufferSegment best = null;",
+      "after": "        if (this.freeIndex != null) {\n            var entry = this.freeIndex.ceilingEntry(freeKey(size, 0));\n            return entry == null ? null : entry.getValue();\n        }\n        GlBufferSegment entry = this.head;\n        GlBufferSegment best = null;"
+    },
+    {
+      "id": "arena-free-index-merge",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        if (next != null && next.isFree()) {\n            entry.mergeInto(next);\n        }\n\n        GlBufferSegment prev = entry.getPrev();\n\n        if (prev != null && prev.isFree()) {\n            prev.mergeInto(entry);\n        }\n\n        this.checkAssertions();",
+      "after": "        if (next != null && next.isFree()) {\n            this.indexRemove(next);\n            entry.mergeInto(next);\n        }\n\n        GlBufferSegment prev = entry.getPrev();\n\n        if (prev != null && prev.isFree()) {\n            this.indexRemove(prev);\n            prev.mergeInto(entry);\n            this.indexAdd(prev);\n        } else {\n            this.indexAdd(entry);\n        }\n\n        this.checkAssertions();"
+    },
+    {
+      "id": "arena-free-index-delete",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        commands.deleteBuffer(this.arenaBuffer);\n        this.capacity = -1;",
+      "after": "        commands.deleteBuffer(this.arenaBuffer);\n        if (this.freeIndex != null) this.freeIndex.clear();\n        this.capacity = -1;"
+    },
+    {
+      "id": "partition-intersection-bitset",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "        int[] degree = new int[n];\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                if (intersects(quads, group[i], group[j])) {\n                    degree[i]++;\n                    degree[j]++;\n                }\n            }\n        }",
+      "after": "        int[] degree = new int[n];\n        int words = (n + 63) >>> 6;\n        // Bounded opt-in cache; n is already capped at MAX_TOPO_QUADS.\n        long[] edges = Boolean.getBoolean(\"gg2.celeritas.cacheIntersections\") && n >= 32\n                ? new long[n * words] : null;\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                if (intersects(quads, group[i], group[j])) {\n                    degree[i]++;\n                    degree[j]++;\n                    if (edges != null) {\n                        edges[i * words + (j >>> 6)] |= 1L << (j & 63);\n                        edges[j * words + (i >>> 6)] |= 1L << (i & 63);\n                    }\n                }\n            }\n        }"
+    },
+    {
+      "id": "partition-intersection-neighbor-iteration",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "            for (int j = 0; j < n; j++) {\n                if (!primary[j] && intersects(quads, group[best], group[j])) degree[j]--;\n            }",
+      "after": "            if (edges == null) {\n                for (int j = 0; j < n; j++) {\n                    if (!primary[j] && intersects(quads, group[best], group[j])) degree[j]--;\n                }\n            } else {\n                decrementNeighbors(edges, words, best, primary, degree);\n            }"
+    },
+    {
+      "id": "partition-intersection-neighbor-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "    private static boolean intersects(QuadSet quads, int p, int q) {",
+      "after": "    static void decrementNeighbors(long[] edges, int words, int best, boolean[] primary, int[] degree) {\n        int base = best * words;\n        for (int word = 0; word < words; word++) {\n            long remaining = edges[base + word];\n            while (remaining != 0) {\n                int j = (word << 6) + Long.numberOfTrailingZeros(remaining);\n                if (!primary[j]) degree[j]--;\n                remaining &= remaining - 1;\n            }\n        }\n    }\n\n    private static boolean intersects(QuadSet quads, int p, int q) {"
+    },
+    {
+      "id": "metrics-running-sum-field",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "        private int nextInsertPoint = 0;",
+      "after": "        private int nextInsertPoint = 0;\n        private long observationSum;"
+    },
+    {
+      "id": "metrics-running-sum",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            if (observations.size() < MAX_OBSERVATIONS) {\n                observations.add(observation);\n            } else {\n                observations.set(nextInsertPoint++, observation);",
+      "after": "            this.observationSum += observation;\n            if (observations.size() < MAX_OBSERVATIONS) {\n                observations.add(observation);\n            } else {\n                this.observationSum -= observations.set(nextInsertPoint++, observation);"
+    },
+    {
+      "id": "metrics-scan-minmax-only",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            var iter = observations.iterator();\n            long sum = 0;\n            long min = Long.MAX_VALUE;",
+      "after": "            var iter = observations.iterator();\n            long min = Long.MAX_VALUE;"
+    },
+    {
+      "id": "metrics-sum-hoist",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "                long observation = iter.nextLong();\n                sum += observation;\n                min = Math.min(min, observation);",
+      "after": "                long observation = iter.nextLong();\n                min = Math.min(min, observation);"
+    },
+    {
+      "id": "metrics-sum-report",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            return new MetricStats(sum / count, max, min);",
+      "after": "            return new MetricStats(this.observationSum / count, max, min);"
+    },
+    {
+      "id": "shader-last-options-cache-fields",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
+      "before": "    protected GlProgram<ChunkShaderInterface> activeProgram;",
+      "after": "    protected GlProgram<ChunkShaderInterface> activeProgram;\n    private ChunkShaderOptions lastOptions;\n    private GlProgram<ChunkShaderInterface> lastProgram;"
+    },
+    {
+      "id": "shader-last-options-cache-hit",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
+      "before": "        GlProgram<ChunkShaderInterface> program = this.programs.get(options);\n\n        if (program == null && !this.programs.containsKey(options)) {",
+      "after": "        if (options.equals(this.lastOptions)) return this.lastProgram;\n        GlProgram<ChunkShaderInterface> program = this.programs.get(options);\n\n        if (program == null && !this.programs.containsKey(options)) {"
+    },
+    {
+      "id": "shader-last-options-cache-store",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
+      "before": "        return program;\n    }\n\n    protected GlProgram<ChunkShaderInterface> createShader",
+      "after": "        this.lastOptions = options;\n        this.lastProgram = program;\n        return program;\n    }\n\n    protected GlProgram<ChunkShaderInterface> createShader"
+    },
+    {
+      "id": "shader-last-options-cache-clear",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/ShaderChunkRenderer.java",
+      "before": "        this.programs.values().stream().filter(Objects::nonNull)\n                .forEach(GlProgram::delete);",
+      "after": "        this.lastOptions = null;\n        this.lastProgram = null;\n        this.programs.values().stream().filter(Objects::nonNull)\n                .forEach(GlProgram::delete);"
+    },
+    {
+      "id": "queue-add-shutdown-atomic",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobQueue.java",
+      "before": "        if (!this.isRunning()) {\n            throw new IllegalStateException(\"Queue is no longer running\");\n        }\n\n        synchronized (this.jobs) {\n            job.priority = priority;\n            job.sequence = this.nextSequence++;\n            this.jobs.add(job);\n        }\n\n        this.semaphore.release(1);",
+      "after": "        synchronized (this.jobs) {\n            if (!this.isRunning()) {\n                throw new IllegalStateException(\"Queue is no longer running\");\n            }\n            job.priority = priority;\n            job.sequence = this.nextSequence++;\n            this.jobs.add(job);\n            this.semaphore.release(1);\n        }"
+    },
+    {
+      "id": "queue-shutdown-atomic",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobQueue.java",
+      "before": "        this.isRunning.set(false);\n\n        while (this.semaphore.tryAcquire()) {\n            var task = this.getNextTask();\n\n            if (task != null) {\n                list.add(task);\n            }\n        }",
+      "after": "        synchronized (this.jobs) {\n            this.isRunning.set(false);\n            // No accepted job can be added after this drain.\n            ChunkJob task;\n            while ((task = this.jobs.poll()) != null) list.add(task);\n            this.semaphore.drainPermits();\n        }"
     }
   ]
 }
