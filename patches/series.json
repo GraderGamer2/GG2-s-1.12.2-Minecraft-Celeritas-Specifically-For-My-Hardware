@@ -546,7 +546,7 @@
       "id": "mesh-exact-ownership-transfer",
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
       "before": "    public int count() {\n        return this.count;\n    }",
-      "after": "    // Only the terminal mesh finalizer may consume the scratch allocation.\n    // Exact capacity keeps accounting and optional native-pool sizes correct.\n    public @Nullable org.embeddedt.embeddium.impl.common.util.NativeBuffer takeExactAllocation(int expectedBytes) {\n        if (this.buffer == null || expectedBytes <= 0 || this.capacity != expectedBytes\n                || this.byteSize() != expectedBytes || this.buffer.position() != 0\n                || this.buffer.capacity() != expectedBytes) {\n            return null;\n        }\n        var owner = org.embeddedt.embeddium.impl.common.util.NativeBuffer.adoptExactAllocation(\n                LWJGL.memAddress(this.buffer, 0), expectedBytes);\n        this.buffer = null;\n        this.capacity = 0;\n        this.count = 0;\n        this.lowUsageSections = 0;\n        return owner;\n    }\n\n    public int count() {\n        return this.count;\n    }"
+      "after": "    // Only the terminal mesh finalizer may consume the scratch allocation.\n    // Exact capacity keeps accounting and optional native-pool sizes correct.\n    public org.embeddedt.embeddium.impl.common.util.NativeBuffer takeExactAllocation(int expectedBytes) {\n        if (this.buffer == null || expectedBytes <= 0 || this.capacity != expectedBytes\n                || this.byteSize() != expectedBytes || this.buffer.position() != 0\n                || this.buffer.capacity() != expectedBytes) {\n            return null;\n        }\n        var owner = org.embeddedt.embeddium.impl.common.util.NativeBuffer.adoptExactAllocation(\n                LWJGL.memAddress(this.buffer, 0), expectedBytes);\n        this.buffer = null;\n        this.capacity = 0;\n        this.count = 0;\n        this.lowUsageSections = 0;\n        return owner;\n    }\n\n    public int count() {\n        return this.count;\n    }"
     },
     {
       "id": "mesh-terminal-finalizer-overload",
@@ -601,6 +601,36 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/util/sorting/MergeSort.java",
       "before": "        while (i < toIndex) {\n            if (q >= toIndex || p < mid && keys[supp[q]] <= keys[supp[p]]) {\n                indices[i] = supp[p++];\n            } else {\n                indices[i] = supp[q++];\n            }\n\n            i++;\n        }",
       "after": "        while (p < mid && q < toIndex) {\n            if (keys[supp[q]] <= keys[supp[p]]) {\n                indices[i++] = supp[p++];\n            } else {\n                indices[i++] = supp[q++];\n            }\n        }\n        if (p < mid) {\n            System.arraycopy(supp, p, indices, i, mid - p);\n        } else if (q < toIndex) {\n            System.arraycopy(supp, q, indices, i, toIndex - q);\n        }"
+    },
+    {
+      "id": "shader-combine-corner-fetch-compact",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
+      "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+    },
+    {
+      "id": "shader-combine-corner-fetch-vanilla_like",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/vanilla_like.glsl",
+      "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+    },
+    {
+      "id": "shader-combine-corner-fetch-quad-relative",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/quad_relative.glsl",
+      "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = _vert_decode_color(v.a_Color, v.a_LowBits);\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+    },
+    {
+      "id": "shader-corner-lit-helper",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_lighting.glsl",
+      "before": "// How far the lit colors of this vertex's quad are from varying bilinearly across it, which is split along its 0-2",
+      "after": "#if defined(VERT_CAN_FETCH_CORNERS) && !defined(VERT_HAS_a_RdhFactor)\nvec4 _lit_corner(int corner) {\n    vec4 color;\n    ivec2 lightCoord;\n    _vert_corner_attributes(corner, color, lightCoord);\n    return color * _light_color(lightCoord);\n}\n#endif\n\n// How far the lit colors of this vertex's quad are from varying bilinearly across it, which is split along its 0-2"
+    },
+    {
+      "id": "shader-corner-lit-use",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_lighting.glsl",
+      "before": "    vec4 lit0 = _vert_corner_color(0) * _light_color(_vert_corner_light_coord(0));\n    vec4 lit1 = _vert_corner_color(1) * _light_color(_vert_corner_light_coord(1));\n    vec4 lit2 = _vert_corner_color(2) * _light_color(_vert_corner_light_coord(2));\n    vec4 lit3 = _vert_corner_color(3) * _light_color(_vert_corner_light_coord(3));",
+      "after": "    vec4 lit0 = _lit_corner(0);\n    vec4 lit1 = _lit_corner(1);\n    vec4 lit2 = _lit_corner(2);\n    vec4 lit3 = _lit_corner(3);"
     }
   ]
 }
