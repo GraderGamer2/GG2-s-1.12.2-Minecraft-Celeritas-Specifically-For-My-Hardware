@@ -124,6 +124,7 @@ jobs:
           python3 scripts/test-patches.py upstream
           python3 scripts/test-native-lifecycle.py upstream
           python3 scripts/test-arena-index.py upstream
+          python3 scripts/test-fallback-retention.py upstream
           bash scripts/prepare-vector-runtime.sh upstream
           test_path=common/src/test/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/GG2RendererTest.java
           test ! -e "upstream/$test_path"
@@ -230,6 +231,7 @@ jobs:
           assert report["native_lifecycle_probe"] == "passed with allocation test double"
           assert report["native_pool_probe"] == "passed with allocation test double"
           assert report["arena_index_probe"] == "passed with command test double"
+          assert report["fallback_retention_probe"] == "passed with native/command test doubles"
           assert report["exact_mesh_transfer_probe"] == "passed with ownership/allocation test doubles"
           assert report["vector25_equivalence"] == "passed (optional runtime kernel and fallback)"
           assert report["patches"] and all(p["status"] == "applied" for p in report["patches"])

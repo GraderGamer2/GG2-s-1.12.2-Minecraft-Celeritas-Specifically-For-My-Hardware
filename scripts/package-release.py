@@ -88,6 +88,7 @@ def main():
         "native_lifecycle_probe": "passed with allocation test double",
         "native_pool_probe": "passed with allocation test double",
         "arena_index_probe": "passed with command test double",
+        "fallback_retention_probe": "passed with native/command test doubles",
         "exact_mesh_transfer_probe": "passed with ownership/allocation test doubles",
         "vector25_equivalence": "passed (optional runtime kernel and fallback)",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
