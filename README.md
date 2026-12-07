@@ -17,7 +17,7 @@ Gradle uses upstream JDK 8/21 toolchains and -Pceleritas_target_versions=1.12.2 
 - Mesh buffer exact-fit: avoid doubling native scratch capacity when the next primitive fits exactly.
 - Fixed scheduling fast path: do not read the clock or update unused frame-time averages if upstream adaptive scheduling is disabled.
 
-These are small source-level candidates, not measured FPS gains. Both contexts were inspected against upstream commit 550ab505867ecf8ee2f8bb53e7157dd56eea3c68 in the GTNewHorizons mirror. CI fetches the actual upstream source, never the mirror. The first full compilation and real-world compatibility tests are pending.
+These are small source-level candidates, not measured FPS gains. Both contexts were inspected against upstream commit 550ab505867ecf8ee2f8bb53e7157dd56eea3c68 in the GTNewHorizons mirror. CI fetches the actual upstream source, never the mirror. The initial build passed compilation, tests and publication in run 47826496989. Physical Minecraft compatibility and performance have not been measured.
 
 ## Installation
 
@@ -28,3 +28,7 @@ Download only GG2-Celeritas-1.12.2.jar from a published release. Remove the orig
 Celeritas is LGPL-3.0; modified Celeritas code in this repository and its patch manifest is distributed under the same terms. See original upstream COPYING and COPYING.LESSER and other notices in each corresponding source archive; no upstream credit or notice removal. Source provenance and checksums are attached to each release. The patch layer is not a claim of upstream endorsement.
 
 See ROADMAP.md, AGENTS.md and CHANGELOG.md for the development process.
+
+## R2 renderer optimization batch
+
+The original two optimizations remain mandatory. R2 adds allocation-free material hashing, single-facing scratch builders for sorted passes, two-pass mesh assembly without a temporary list of buffer views, an empty translucency fast path, uniform-color correction fast path, in-place bounded rebuild heap selection, contiguous arena upload queues and in-place mapped staging copy consolidation. Remaining upload sizes are summed with explicit overflow checking. These changes preserve render formats, draw/copy ordering, fences and visibility rules. See [renderer audit](docs/R2-RENDERER-AUDIT.md). Six dedicated common tests are mandatory in addition to upstream tests and the initial mesh boundary probe. No benchmark claim; use previous release as fallback.

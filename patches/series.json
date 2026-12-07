@@ -13,6 +13,78 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
       "before": "    public void tickSchedulingBudget(ChunkJobMetricsTracker metrics) {\n        long now = System.nanoTime();\n\n        if (this.lastTickNanos != 0) {\n            long frameNanos = Math.min(Math.max(0, now - this.lastTickNanos), MAX_FRAME_NANOS);\n            this.frameTimeEma += FRAME_TIME_EMA_ALPHA * (frameNanos - this.frameTimeEma);\n        }\n\n        this.lastTickNanos = now;\n\n        if (!ENABLE_ADAPTIVE_SCHEDULING) {\n            // Legacy behavior: the target stays pinned at the floor, so getSchedulingBudget() yields the fixed\n            // per-worker budget.\n            return;\n        }",
       "after": "    public void tickSchedulingBudget(ChunkJobMetricsTracker metrics) {\n        if (!ENABLE_ADAPTIVE_SCHEDULING) {\n            // GG2: fixed scheduling does not consume frame-time measurements.\n            return;\n        }\n\n        long now = System.nanoTime();\n\n        if (this.lastTickNanos != 0) {\n            long frameNanos = Math.min(Math.max(0, now - this.lastTickNanos), MAX_FRAME_NANOS);\n            this.frameTimeEma += FRAME_TIME_EMA_ALPHA * (frameNanos - this.frameTimeEma);\n        }\n\n        this.lastTickNanos = now;"
+    },
+    {
+      "id": "sorted-builder-single-facing",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/buffers/BakedChunkModelBuilder.java",
+      "before": "        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {\n            vertexBuffers[facing] = new ChunkMeshBufferBuilder(encoder, bytesPerPrimitive, primitiveType.getVerticesPerPrimitive(),\n                    64 * 1024, pass.isSorted() && facing == ModelQuadFacing.UNASSIGNED.ordinal());\n        }\n\n        this.encoder = encoder;\n        this.vertexBuffers = vertexBuffers;\n        this.splitBySide = !pass.isSorted();",
+      "after": "        // GG2: sorted passes route every facing to UNASSIGNED. The other six\n        // builders are unreachable; begin/destroy/isEmpty already handle null.\n        boolean splitBySide = !pass.isSorted();\n        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {\n            if (splitBySide || facing == ModelQuadFacing.UNASSIGNED.ordinal()) {\n                vertexBuffers[facing] = new ChunkMeshBufferBuilder(encoder, bytesPerPrimitive, primitiveType.getVerticesPerPrimitive(),\n                        64 * 1024, !splitBySide);\n            }\n        }\n\n        this.encoder = encoder;\n        this.vertexBuffers = vertexBuffers;\n        this.splitBySide = splitBySide;"
+    },
+    {
+      "id": "mesh-merge-without-temporary-list",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "        if (builder == null || builder.isEmpty()) {\n            return null;\n        }\n\n        List<ByteBuffer> vertexBuffers = new ArrayList<>();\n        var vertexRanges = new EnumMap<ModelQuadFacing, VertexRange>(ModelQuadFacing.class);\n\n        int vertexCount = 0;\n\n        ModelQuadFacing[] facingsToUpload = pass.isSorted() ? ONLY_UNASSIGNED : ModelQuadFacing.VALUES;\n        SortState sortState = pass.isSorted() ? builder.getVertexBuffer(ModelQuadFacing.UNASSIGNED).getSortState() : null;\n\n        for (ModelQuadFacing facing : facingsToUpload) {\n            var buffer = builder.getVertexBuffer(facing);\n\n            if (buffer.isEmpty()) {\n                continue;\n            }\n\n            vertexBuffers.add(buffer.slice());\n            vertexRanges.put(facing, new VertexRange(vertexCount, buffer.count()));\n\n            vertexCount += buffer.count();\n        }\n\n        if (vertexCount == 0) {\n            return null;\n        }",
+      "after": "        if (builder == null || builder.isEmpty()) {\n            return null;\n        }\n\n        var vertexRanges = new EnumMap<ModelQuadFacing, VertexRange>(ModelQuadFacing.class);\n\n        int vertexCount = 0;\n\n        ModelQuadFacing[] facingsToUpload = pass.isSorted() ? ONLY_UNASSIGNED : ModelQuadFacing.VALUES;\n\n        // GG2: determine ranges first, then copy in the same facing order.\n        // The worker owns these scratch buffers; no temporary list of views.\n        for (ModelQuadFacing facing : facingsToUpload) {\n            var buffer = builder.getVertexBuffer(facing);\n            int count = buffer.count();\n\n            if (count == 0) {\n                continue;\n            }\n\n            vertexRanges.put(facing, new VertexRange(vertexCount, count));\n            vertexCount += count;\n        }\n\n        if (vertexCount == 0) {\n            return null;\n        }\n\n        SortState sortState = pass.isSorted() ? builder.getVertexBuffer(ModelQuadFacing.UNASSIGNED).getSortState() : null;"
+    },
+    {
+      "id": "mesh-merge-copy-in-facing-order",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "        for (var buffer : vertexBuffers) {\n            mergedBufferBuilder.put(buffer);\n        }",
+      "after": "        for (ModelQuadFacing facing : facingsToUpload) {\n            if (vertexRanges.containsKey(facing)) {\n                mergedBufferBuilder.put(builder.getVertexBuffer(facing).slice());\n            }\n        }"
+    },
+    {
+      "id": "empty-translucency-fast-path",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentQuadRecorder.java",
+      "before": "    public SortState getSortState() {\n        return TranslucentSorter.analyze(this.toQuadSet());\n    }",
+      "after": "    public SortState getSortState() {\n        // GG2: no complete quads means the same NONE state without copying\n        // the five recorder arrays or constructing a QuadSet.\n        return this.quadCenters.isEmpty() ? SortState.NONE : TranslucentSorter.analyze(this.toQuadSet());\n    }"
+    },
+    {
+      "id": "uniform-quad-color-fast-path",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/RdhFactor.java",
+      "before": "        int color3 = vertices[3].color;\n        // TODO can likely do SWAR tricks if performance is an issue",
+      "after": "        int color3 = vertices[3].color;\n        // GG2: a uniform quad has zero correction in every channel.\n        if (color0 == color1 && color0 == color2 && color0 == color3) {\n            return 0;\n        }\n        // Preserve the original per-channel rounding for non-uniform colors.\n        // TODO can likely do SWAR tricks if performance is an issue"
+    },
+    {
+      "id": "material-hash-without-varargs",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/material/Material.java",
+      "before": "        return Objects.hash(pass, packed);",
+      "after": "        // GG2: identical Arrays.hashCode(Object[]) result without varargs/boxing.\n        return 31 * (31 + Objects.hashCode(pass)) + packed;"
+    },
+    {
+      "id": "rebuild-heap-in-place-call",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/VisibleChunkCollector.java",
+      "before": "            if (limit * 3 < count) {\n                keys = selectSmallest(keys, count, limit);\n            } else {\n                Arrays.sort(keys, 0, count);\n            }",
+      "after": "            if (limit * 3 < count) {\n                selectSmallest(keys, count, limit);\n            } else {\n                Arrays.sort(keys, 0, count);\n            }"
+    },
+    {
+      "id": "rebuild-heap-in-place",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/VisibleChunkCollector.java",
+      "before": "     * {@return the {@code k} smallest of the first {@code count} keys, in ascending order}",
+      "after": "     * Places the {@code k} smallest of the first {@code count} keys in the array prefix, in ascending order."
+    },
+    {
+      "id": "rebuild-heap-reuse-prefix",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/VisibleChunkCollector.java",
+      "before": "    private static long[] selectSmallest(long[] keys, int count, int k) {\n        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        long[] heap = Arrays.copyOf(keys, k);\n        LongHeaps.makeHeap(heap, k, comparator);\n\n        for (int i = k; i < count; i++) {\n            long key = keys[i];\n\n            if (key < heap[0]) {\n                heap[0] = key;\n                LongHeaps.downHeap(heap, k, 0, comparator);\n            }\n        }\n\n        Arrays.sort(heap);\n\n        return heap;\n    }",
+      "after": "    private static void selectSmallest(long[] keys, int count, int k) {\n        if (k == 0) {\n            return;\n        }\n        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        // GG2: candidates are discarded after this method. Reuse the prefix\n        // as the bounded heap; all unread candidates live at indices >= k.\n        LongHeaps.makeHeap(keys, k, comparator);\n\n        for (int i = k; i < count; i++) {\n            long key = keys[i];\n\n            if (key < keys[0]) {\n                keys[0] = key;\n                LongHeaps.downHeap(keys, k, 0, comparator);\n            }\n        }\n\n        Arrays.sort(keys, 0, k);\n    }"
+    },
+    {
+      "id": "arena-contiguous-upload-queue",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        // A linked list is used as we'll be randomly removing elements and want O(1) performance\n        List<PendingUpload> queue = stream.collect(Collectors.toCollection(LinkedList::new));",
+      "after": "        // GG2: removeIf performs a stable bulk compaction for ArrayList.\n        // No linked-list node per upload; preserve stream encounter order.\n        List<PendingUpload> queue = stream.collect(Collectors.toCollection(ArrayList::new));"
+    },
+    {
+      "id": "arena-remaining-size-loop",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "            int remainingElements = (int)queue.stream()\n                    .mapToLong(upload -> this.elementsFor(upload.getDataBuffer().getLength()))\n                    .sum();",
+      "after": "            long remaining = 0;\n            for (PendingUpload upload : queue) {\n                remaining += this.elementsFor(upload.getDataBuffer().getLength());\n            }\n            int remainingElements = Math.toIntExact(remaining);"
+    },
+    {
+      "id": "mapped-staging-no-command-clones",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "        for (CopyCommand command : consolidateCopies(this.pendingCopies)) {\n            this.unfencedBytes += command.bytes;\n\n            commandList.copyBufferSubData(this.mappedBuffer.buffer, command.buffer, command.readOffset, command.writeOffset, command.bytes);\n        }\n\n        this.start = this.pos;\n    }\n\n    private static List<CopyCommand> consolidateCopies(List<CopyCommand> queue) {\n        List<CopyCommand> merged = new ArrayList<>();\n        CopyCommand last = null;\n\n        int numCommands = queue.size();\n        //noinspection ForLoopReplaceableByForEach\n        for (int i = 0; i < numCommands; i++) {\n            CopyCommand command = queue.get(i);\n\n            if (last != null) {\n                if (last.buffer == command.buffer &&\n                        last.writeOffset + last.bytes == command.writeOffset &&\n                        last.readOffset + last.bytes == command.readOffset) {\n                    last.bytes += command.bytes;\n                    continue;\n                }\n            }\n\n            merged.add(last = new CopyCommand(command));\n        }\n\n        queue.clear();\n\n        return merged;\n    }",
+      "after": "        int commands = consolidateCopies(this.pendingCopies);\n        try {\n            for (int i = 0; i < commands; i++) {\n                CopyCommand command = this.pendingCopies.get(i);\n                this.unfencedBytes += command.bytes;\n\n                commandList.copyBufferSubData(this.mappedBuffer.buffer, command.buffer, command.readOffset, command.writeOffset, command.bytes);\n            }\n        } finally {\n            // Match the upstream queue-clearing behavior even if a GL call fails.\n            this.pendingCopies.clear();\n        }\n\n        this.start = this.pos;\n    }\n\n    // GG2: compact the exclusively owned queue in place; no replacement list\n    // or duplicate CopyCommand for every non-mergeable run. The prefix has\n    // exactly the same ordering and merge conditions as the old result list.\n    private static int consolidateCopies(List<CopyCommand> queue) {\n        CopyCommand last = null;\n        int merged = 0;\n        int numCommands = queue.size();\n        for (int i = 0; i < numCommands; i++) {\n            CopyCommand command = queue.get(i);\n\n            if (last != null && last.buffer == command.buffer &&\n                    last.writeOffset + last.bytes == command.writeOffset &&\n                    last.readOffset + last.bytes == command.readOffset) {\n                last.bytes += command.bytes;\n                continue;\n            }\n\n            queue.set(merged++, command);\n            last = command;\n        }\n\n        return merged;\n    }"
     }
   ]
 }

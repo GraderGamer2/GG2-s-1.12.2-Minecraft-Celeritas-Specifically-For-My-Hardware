@@ -5,7 +5,8 @@
 - [x] Implement hourly upstream source resolution, deterministic source/policy key, duplicate prevention, bounded retry, mandatory patch engine, isolated build/publication, artifact fallback and exact source/checksum publication.
 - [x] Implement two guarded source optimizations: mesh exact-fit growth and disabled-scheduling timing fast path.
 - [x] Add patch engine failure tests, heap-backed test double compiling actual mesh builder, upstream common tests and production JAR structure/license gates.
-- [ ] Verify actual workflow execution, release assets, and initial Minecraft compatibility with owner modpack. No performance measurements yet.
+- [x] Verify initial workflow execution and release assets (run 47826496989, published December 6 upstream SHA).
+- [ ] Initial Minecraft compatibility and physical performance measurements remain open.
 
 ## Renderer source audit and follow-up optimization (one consolidated batch where possible)
 - [ ] Identify exact currently installed Celeritas JAR and Dynamic Lights build; review relevant Minecraft config and existing logs. Do not require world saves or credentials. Confirm Distant Horizons integration ABI and render settings.
@@ -18,3 +19,10 @@
 - [ ] Keep autobuild patches durable across upstream updates; record conflict resolutions and source/test results, keep prior releases.
 
 Distant Horizons fork is intentionally deferred by owner.
+
+## R2 consolidated source optimization
+- [x] Inspect supplied Celeritas 2.6.0-dev and Dynamic Lights 1.2.11 JAR metadata, references, and relevant configuration; installed exact upstream commit remains unknown. No user files committed.
+- [x] Review meshing, scratch buffers, translucency, rebuild selection, material hashing, native arena uploads, mapped and fallback staging, vertex layouts, conservative region culling and Forge 1.12.2 meshing.
+- [x] Stage source changes with exact guarded contexts, six deterministic common tests and mandatory test execution gate. Original patches retained.
+- [ ] Verify one consolidated build, all regression gates and publication. Test on physical Radeon 680M with identical settings and compare R1/R2 and original JAR.
+- [ ] Further profiling: native buffer lifetime and leak tracking, packed vertex writes and JNI/Unsafe implementation, direct merge/copy bandwidth, region/arena fragmentation, staging ring wrap/full cases, adaptive scheduling and DH contention, shader draw overhead, dynamic light updates, and culling accuracy. Avoid changing ownership, GL synchronization, or graphics output without dedicated regression evidence. No PGO.

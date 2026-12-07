@@ -43,14 +43,19 @@ def main():
             if not any(pathlib.PurePosixPath(name).name == license_name for name in names):
                 raise RuntimeError("Missing upstream license in runtime JAR: " + license_name)
     total = failed = errors = skipped = 0
+    gg2_tests = 0
     for xml in (source / "common/build/test-results/test").glob("TEST-*.xml"):
         row = ET.parse(xml).getroot().attrib
+        if row.get("name") == "org.embeddedt.embeddium.impl.render.chunk.vertex.format.impl.GG2RendererTest":
+            gg2_tests += int(row.get("tests", 0)) - int(row.get("skipped", 0))
         total += int(row.get("tests", 0))
         failed += int(row.get("failures", 0))
         errors += int(row.get("errors", 0))
         skipped += int(row.get("skipped", 0))
     if total <= skipped or failed or errors:
         raise RuntimeError(f"Common regression test gate: total={total}, failures={failed}, errors={errors}, skipped={skipped}")
+    if gg2_tests < 6:
+        raise RuntimeError("GG2 renderer tests did not all execute")
     patches = json.loads((dist / "patch-report.json").read_text())
     if not patches or any(p["status"] != "applied" for p in patches):
         raise RuntimeError("Mandatory patch report incomplete")
@@ -58,7 +63,7 @@ def main():
     (dist / "build-report.json").write_text(json.dumps({
         "upstream": args.upstream, "policy_sha256": args.policy, "original_jar": jar.name,
         "minecraft": "1.12.2", "patches": patches,
-        "common_tests": {"total": total, "failed": failed, "errors": errors, "skipped": skipped},
+        "common_tests": {"total": total, "failed": failed, "errors": errors, "skipped": skipped, "gg2_executed": gg2_tests},
         "patch_engine_tests": "passed", "mesh_boundary_probe": "passed with test double",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
         "performance": "not benchmarked"

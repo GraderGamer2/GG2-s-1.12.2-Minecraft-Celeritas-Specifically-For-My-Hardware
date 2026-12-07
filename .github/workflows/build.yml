@@ -7,6 +7,7 @@ on:
       - '.github/workflows/build.yml'
       - 'patches/**'
       - 'scripts/**'
+      - 'tests/**'
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
@@ -48,7 +49,7 @@ jobs:
           set -euo pipefail
           upstream="$(timeout 90 git ls-remote https://git.taumc.org/embeddedt/celeritas.git HEAD | cut -f1)"
           [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
-          policy="$(git ls-tree HEAD -- .github/workflows/build.yml patches scripts | sha256sum | cut -d' ' -f1)"
+          policy="$(git ls-tree HEAD -- .github/workflows/build.yml patches scripts tests | sha256sum | cut -d' ' -f1)"
           [[ "$policy" =~ ^[0-9a-f]{64}$ ]]
           tag="mc1.12.2-$upstream-$policy"
           attempt="attempt-$upstream-$policy"
@@ -120,6 +121,10 @@ jobs:
           mkdir dist
           python3 scripts/apply-patches.py upstream --report dist/patch-report.json
           python3 scripts/test-patches.py upstream
+          test_path=common/src/test/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/GG2RendererTest.java
+          test ! -e "upstream/$test_path"
+          install -D tests/GG2RendererTest.java "upstream/$test_path"
+          git -C upstream add -N -f "$test_path"
           git -C upstream diff --binary > dist/source.patch
           test -s dist/source.patch
           git -C upstream add -u
@@ -201,6 +206,7 @@ jobs:
           assert report["jar_validation"] == "passed"
           assert report["common_tests"]["total"] > report["common_tests"]["skipped"]
           assert not report["common_tests"]["failed"] and not report["common_tests"]["errors"]
+          assert report["common_tests"]["gg2_executed"] >= 6
           assert report["patches"] and all(p["status"] == "applied" for p in report["patches"])
           PY
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
