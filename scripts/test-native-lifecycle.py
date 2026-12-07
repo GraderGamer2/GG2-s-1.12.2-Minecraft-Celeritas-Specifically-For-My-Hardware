@@ -71,8 +71,8 @@ public final class LWJGLServiceProvider {
         }
         public ByteBuffer memByteBuffer(long address,int length) {
             ByteBuffer buffer=buffers.get(address);
-            if(buffer==null||buffer.capacity()!=length) throw new AssertionError("invalid address");
-            return buffer.duplicate();
+            if(buffer==null||length<0||buffer.capacity()<length) throw new AssertionError("invalid address");
+            return buffer.slice(0,length);
         }
         public void memCopy(ByteBuffer src,ByteBuffer dst) {
             if(failCopy) throw new IllegalStateException("simulated copy failure");
@@ -203,6 +203,30 @@ public final class NativeLifecycleProbe {
     }
     public static void main(String[] args) throws Exception {
         adoptionProbe();
+        long address=LWJGL.nmemAlloc(128);
+        LWJGL.memByteBuffer(address,128).putInt(0,56789);
+        var prefix=NativeBuffer.adoptAllocation(address,64,128);
+        check(prefix.getLength()==64 && prefix.getDirectBuffer().capacity()==64);
+        check(prefix.getDirectBuffer().getInt(0)==56789 && NativeBuffer.getTotalAllocated()==128);
+        prefix.free();
+        if(Integer.getInteger("gg2.celeritas.nativePoolMiB",0)>0) {
+            check(NativeBuffer.getTotalAllocated()==128);
+            var reused=new NativeBuffer(128);
+            check(LWJGL.liveCount()==1 && reused.getLength()==128);
+            reused.free();
+        }
+        NativeBuffer.trimPool();
+        empty();
+        long leakedAddress=LWJGL.nmemAlloc(128);
+        var leakedPrefix=NativeBuffer.adoptAllocation(leakedAddress,96,128);
+        key(leakedPrefix).enqueue();
+        NativeBuffer.reclaim(false);
+        empty();
+        fails(leakedPrefix::free);
+        try {
+            NativeBuffer.adoptAllocation(1,128,64);
+            throw new AssertionError("invalid physical size accepted");
+        } catch(IllegalArgumentException expected) {}
         if(Integer.getInteger("gg2.celeritas.nativePoolMiB",0)>0) {
             poolProbe();
             return;

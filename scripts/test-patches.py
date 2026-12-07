@@ -104,8 +104,11 @@ public final class NativeBuffer {
     private boolean freed;
     private NativeBuffer(ByteBuffer buffer) { this.buffer=buffer; }
     public static NativeBuffer adoptExactAllocation(long address,int length) {
-        if(address!=0 || LWJGL.current.capacity()!=length) throw new AssertionError();
-        return new NativeBuffer(LWJGL.current);
+        return adoptAllocation(address,length,length);
+    }
+    public static NativeBuffer adoptAllocation(long address,int length,int capacity) {
+        if(address!=0 || LWJGL.current.capacity()!=capacity || length>capacity || length<=0) throw new AssertionError();
+        return new NativeBuffer(LWJGL.current.slice(0,length));
     }
     public ByteBuffer getDirectBuffer() {
         if(freed) throw new IllegalStateException();
@@ -184,7 +187,23 @@ public class Probe {
         transferred.free();
         check(builder.slice().getInt(0) == 101);
         builder.destroy();
-        System.out.println("mesh boundary and exact ownership transfer probe passed");
+        builder.start(102);
+        builder.push(vertices,null);
+        check(builder.takeAllocation(4,3)==null);
+        var prefix=builder.takeAllocation(4,4);
+        check(prefix!=null && builder.isEmpty());
+        check(prefix.getDirectBuffer().capacity()==4 && prefix.getDirectBuffer().getInt(0)==102);
+        builder.start(103);
+        builder.push(vertices,null);
+        builder.push(vertices,null);
+        builder.push(vertices,null);
+        builder.start(104);
+        builder.push(vertices,null);
+        check(builder.takeAllocation(4,64)==null); // below 50% utilization
+        builder.destroy();
+        check(prefix.getDirectBuffer().getInt(0)==102);
+        prefix.free();
+        System.out.println("mesh boundary and bounded ownership transfer probe passed");
     }
 }""")
         actual = source / "common/src/main/java" / (base.replace(".", "/") + "vertex/builder/ChunkMeshBufferBuilder.java")

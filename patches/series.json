@@ -637,6 +637,114 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentSorter.java",
       "before": "        float[] distances = new float[quadCount];\n\n        for (int quadIdx = 0; quadIdx < quadCount; quadIdx++) {\n            int centerIdx = quadIdx * 3;\n\n            float qX = centers[centerIdx] - camX;\n            float qY = centers[centerIdx + 1] - camY;\n            float qZ = centers[centerIdx + 2] - camZ;\n\n            distances[quadIdx] = qX * qX + qY * qY + qZ * qZ;\n        }\n\n        return MergeSort.mergeSort(distances);",
       "after": "        float[] distances = new float[quadCount];\n\n        // Preserve the existing scalar path unless the experimental vector\n        // kernel is available and the group is large enough to amortize dispatch.\n        if (quadCount >= 128 && VectorDistanceBridge.tryFill(centers, distances, camX, camY, camZ)) {\n            return MergeSort.mergeSort(distances);\n        }\n\n        for (int quadIdx = 0; quadIdx < quadCount; quadIdx++) {\n            int centerIdx = quadIdx * 3;\n\n            float qX = centers[centerIdx] - camX;\n            float qY = centers[centerIdx + 1] - camY;\n            float qZ = centers[centerIdx + 2] - camZ;\n\n            distances[quadIdx] = qX * qX + qY * qY + qZ * qZ;\n        }\n\n        return MergeSort.mergeSort(distances);"
+    },
+    {
+      "id": "native-logical-adoption",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        if (address == 0 || length <= 0) {\n            throw new IllegalArgumentException(\"Invalid owned allocation\");\n        }\n        NativeBuffer owner = new NativeBuffer(new BufferReference(address, length, getStackTrace()));\n        ALLOCATED.addAndGet(length);\n        return owner;",
+      "after": "        return adoptAllocation(address, length, length);\n    }\n\n    /** Adopt an exclusive allocation while exposing only its initialized prefix. */\n    public static NativeBuffer adoptAllocation(long address, int length, int allocationBytes) {\n        if (address == 0 || length <= 0 || allocationBytes < length) {\n            throw new IllegalArgumentException(\"Invalid owned allocation\");\n        }\n        NativeBuffer owner = new NativeBuffer(new BufferReference(address, length, allocationBytes, getStackTrace()));\n        ALLOCATED.addAndGet(allocationBytes);\n        return owner;"
+    },
+    {
+      "id": "native-physical-release",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "            if (POOL_LIMIT == 0 || !offerPooled(claimed.address, claimed.length)) {\n                LWJGL.nmemFree(claimed.address);\n                ALLOCATED.addAndGet(-claimed.length);\n            }",
+      "after": "            if (POOL_LIMIT == 0 || !offerPooled(claimed.address, claimed.allocationBytes)) {\n                LWJGL.nmemFree(claimed.address);\n                ALLOCATED.addAndGet(-claimed.allocationBytes);\n            }"
+    },
+    {
+      "id": "native-physical-reclaim",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        ALLOCATED.addAndGet(-ref.length);",
+      "after": "        ALLOCATED.addAndGet(-ref.allocationBytes);"
+    },
+    {
+      "id": "native-physical-reference",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        public final int length;\n\n        public final StackTraceElement[] allocationSite;",
+      "after": "        public final int length;\n        public final int allocationBytes;\n\n        public final StackTraceElement[] allocationSite;"
+    },
+    {
+      "id": "native-physical-constructor",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "            this.address = address;\n            this.length = length;\n            this.allocationSite = allocationSite;",
+      "after": "            this(address, length, length, allocationSite);\n        }\n\n        private BufferReference(long address, int length, int allocationBytes, StackTraceElement[] allocationSite) {\n            this.address = address;\n            this.length = length;\n            this.allocationBytes = allocationBytes;\n            this.allocationSite = allocationSite;"
+    },
+    {
+      "id": "native-physical-reclaim-diagnostic",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "                        buf.length, buf.address,",
+      "after": "                        buf.allocationBytes, buf.address,"
+    },
+    {
+      "id": "native-physical-reclaim-diagnostic-unknown",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "                        buf.length, buf.address);",
+      "after": "                        buf.allocationBytes, buf.address);"
+    },
+    {
+      "id": "mesh-bounded-prefix-transfer",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "        if (this.buffer == null || expectedBytes <= 0 || this.capacity != expectedBytes\n                || this.byteSize() != expectedBytes || this.buffer.position() != 0\n                || this.buffer.capacity() != expectedBytes) {\n            return null;\n        }\n        var owner = org.embeddedt.embeddium.impl.common.util.NativeBuffer.adoptExactAllocation(\n                LWJGL.memAddress(this.buffer, 0), expectedBytes);",
+      "after": "        return takeAllocation(expectedBytes, 0);\n    }\n\n    // Slack is bounded by both bytes and utilization. Never expose unwritten bytes.\n    public org.embeddedt.embeddium.impl.common.util.NativeBuffer takeAllocation(int expectedBytes, int maxSlackBytes) {\n        if (this.buffer == null || expectedBytes <= 0 || this.capacity < expectedBytes\n                || this.capacity - expectedBytes > maxSlackBytes\n                || (long) expectedBytes * 2 < this.capacity\n                || this.byteSize() != expectedBytes || this.buffer.position() != 0\n                || this.buffer.capacity() != this.capacity) {\n            return null;\n        }\n        var owner = org.embeddedt.embeddium.impl.common.util.NativeBuffer.adoptAllocation(\n                LWJGL.memAddress(this.buffer, 0), expectedBytes, this.capacity);"
+    },
+    {
+      "id": "mesh-prefix-transfer-policy",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "    private static final boolean TRANSFER_EXACT_MESH = Boolean.getBoolean(\"gg2.celeritas.transferExactMesh\");",
+      "after": "    private static final boolean TRANSFER_EXACT_MESH = Boolean.getBoolean(\"gg2.celeritas.transferExactMesh\");\n    private static final int MAX_TRANSFER_SLACK = Math.max(0, Math.min(256,\n            Integer.getInteger(\"gg2.celeritas.meshTransferSlackKiB\", 0))) * 1024;"
+    },
+    {
+      "id": "mesh-prefix-transfer-use",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "                mergedBuffer = builder.getVertexBuffer(facing).takeExactAllocation(bytes);",
+      "after": "                mergedBuffer = builder.getVertexBuffer(facing).takeAllocation(bytes, MAX_TRANSFER_SLACK);"
+    },
+    {
+      "id": "region-distance-square-field",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/RegionCullCache.java",
+      "before": "    private float maxDistance;",
+      "after": "    private float maxDistance;\n    private float maxDistanceSq;"
+    },
+    {
+      "id": "region-distance-square-once",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/RegionCullCache.java",
+      "before": "        this.maxDistance = searchDistance;",
+      "after": "        this.maxDistance = searchDistance;\n        this.maxDistanceSq = searchDistance * searchDistance;"
+    },
+    {
+      "id": "region-distance-square-use",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/RegionCullCache.java",
+      "before": "        final float maxDistanceSq = maxDistance * maxDistance;",
+      "after": "        final float maxDistanceSq = this.maxDistanceSq;"
+    },
+    {
+      "id": "topological-hoist-current-quad",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentSorter.java",
+      "before": "                int current = stack[depth];\n                int candidate = next[depth];",
+      "after": "                int current = stack[depth];\n                int currentQuad = group[current];\n                int candidate = next[depth];"
+    },
+    {
+      "id": "topological-reuse-current-quad",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentSorter.java",
+      "before": "                        || !quads.isSeenThrough(group[current], group[candidate]))) {",
+      "after": "                        || !quads.isSeenThrough(currentQuad, group[candidate]))) {"
+    },
+    {
+      "id": "topological-reuse-current-output",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentSorter.java",
+      "before": "                    out[n - 1 - finished++] = group[current];",
+      "after": "                    out[n - 1 - finished++] = currentQuad;"
+    },
+    {
+      "id": "staging-capacity-opt-in",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/region/RenderRegionManager.java",
+      "before": "            return new MappedStagingBuffer(commandList);",
+      "after": "            // Preserve 16 MiB default; allow bounded A/B tests on shared-memory GPUs.\n            int mib = Math.max(4, Math.min(64, Integer.getInteger(\"gg2.celeritas.stagingMiB\", 16)));\n            return new MappedStagingBuffer(commandList, mib * 1024 * 1024);"
+    },
+    {
+      "id": "quad-reject-before-secondary-projections",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/QuadSet.java",
+      "before": "        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;\n\n        return pMin < dots[q] - pTol && qMax > dots[p] + qTol;",
+      "after": "        if (!(pMin < dots[q] - pTol)) {\n            return false;\n        }\n        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;\n        return qMax > dots[p] + qTol;"
     }
   ]
 }

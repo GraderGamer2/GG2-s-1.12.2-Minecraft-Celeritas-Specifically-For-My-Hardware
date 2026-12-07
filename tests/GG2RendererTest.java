@@ -688,4 +688,34 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void earlyVisibilityRejectionMatchesOriginalPredicate() {
+        Random rng=new Random(7735);
+        float eps=1e-4f, overlap=0.008f;
+        for(int trial=0;trial<100000;trial++){
+            float[] centers=new float[6],bounds=new float[12],normals=new float[6],dots=new float[2];
+            for(int i=0;i<2;i++){
+                for(int j=0;j<3;j++){
+                    float lo=rng.nextFloat()*32f-16f, hi=lo+rng.nextFloat()*8f;
+                    bounds[i*6+j]=lo; bounds[i*6+3+j]=hi;
+                    centers[i*3+j]=(lo+hi)*0.5f;
+                    normals[i*3+j]=rng.nextFloat()*2f-1f;
+                    if(trial%10==0) normals[i*3+j]=Float.intBitsToFloat(rng.nextInt());
+                }
+                dots[i]=normals[i*3]*centers[i*3]+normals[i*3+1]*centers[i*3+1]+normals[i*3+2]*centers[i*3+2];
+            }
+            var quads=new org.embeddedt.embeddium.impl.render.chunk.sorting.QuadSet(2,centers,bounds,normals,dots,new byte[2]);
+            for(int p=0;p<2;p++){
+                int q=1-p;
+                float qnx=quads.normalX(q),qny=quads.normalY(q),qnz=quads.normalZ(q);
+                float pnx=quads.normalX(p),pny=quads.normalY(p),pnz=quads.normalZ(p);
+                float pMin=quads.minDot(p,qnx,qny,qnz),qMax=quads.maxDot(q,pnx,pny,pnz);
+                float pTol=quads.maxDot(p,qnx,qny,qnz)-pMin>eps?overlap:eps;
+                float qTol=qMax-quads.minDot(q,pnx,pny,pnz)>eps?overlap:eps;
+                boolean expected=!quads.isCoplanar(p,q) && pMin<dots[q]-pTol && qMax>dots[p]+qTol;
+                assertEquals(expected,quads.isSeenThrough(p,q));
+            }
+        }
+    }
 }
