@@ -4,6 +4,7 @@ import jdk.incubator.vector.FloatVector;
 import jdk.incubator.vector.VectorSpecies;
 import jdk.incubator.vector.VectorShuffle;
 import jdk.incubator.vector.VectorMask;
+import jdk.incubator.vector.VectorOperators;
 
 /** Separately compiled resource. Not a classpath-visible Minecraft mod class. */
 public final class VectorDistanceKernel {
@@ -60,5 +61,30 @@ public final class VectorDistanceKernel {
             float dx=centers[j]-x,dy=centers[j+1]-y,dz=centers[j+2]-z;
             out[i]=dx*dx+dy*dy+dz*dz;
         }
+    }
+
+    public static boolean fillParallelKeys(float[] centers,float[] normals,int[] group,float[] keys,
+            float nx,float ny,float nz,float cx,float cy,float cz,float limit) {
+        int i=0, bound=S.loopBound(group.length);
+        int[] index=new int[S.length()];
+        for(;i<bound;i+=S.length()) {
+            for(int lane=0;lane<S.length();lane++) index[lane]=group[i+lane]*3;
+            var dot=FloatVector.fromArray(S,normals,0,index,0).mul(nx)
+                    .add(FloatVector.fromArray(S,normals,1,index,0).mul(ny))
+                    .add(FloatVector.fromArray(S,normals,2,index,0).mul(nz));
+            if(dot.abs().compare(VectorOperators.LT,limit).anyTrue()) return false;
+            var sign=FloatVector.broadcast(S,-1f).blend(1f,dot.compare(VectorOperators.LT,0f));
+            var key=FloatVector.fromArray(S,centers,0,index,0).sub(cx).mul(nx)
+                    .add(FloatVector.fromArray(S,centers,1,index,0).sub(cy).mul(ny))
+                    .add(FloatVector.fromArray(S,centers,2,index,0).sub(cz).mul(nz));
+            key.mul(sign).intoArray(keys,i);
+        }
+        for(;i<group.length;i++){
+            int c=group[i]*3;
+            float dot=normals[c]*nx+normals[c+1]*ny+normals[c+2]*nz;
+            if(Math.abs(dot)<limit)return false;
+            keys[i]=(nx*(centers[c]-cx)+ny*(centers[c+1]-cy)+nz*(centers[c+2]-cz))*(dot<0?1:-1);
+        }
+        return true;
     }
 }

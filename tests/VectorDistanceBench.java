@@ -34,6 +34,37 @@ public final class VectorDistanceBench {
         }
         System.out.println("Vector distance equivalence passed; requested species=256 bits");
     }
+    static void verifyParallel() {
+        Random rng=new Random(680);
+        for(int trial=0;trial<5000;trial++){
+            int n=trial%513, sourceCount=n+17;
+            float[] centers=new float[sourceCount*3],normals=new float[sourceCount*3];
+            int[] group=new int[n];
+            for(int i=0;i<centers.length;i++)centers[i]=trial%5==0?Float.intBitsToFloat(rng.nextInt()):rng.nextFloat()*64f-32f;
+            float nx=trial%3==0?0f:1f,ny=trial%3==0?1f:0f,nz=0f;
+            if(trial%7==0){nx=Float.intBitsToFloat(rng.nextInt());ny=Float.intBitsToFloat(rng.nextInt());nz=Float.intBitsToFloat(rng.nextInt());}
+            for(int i=0;i<sourceCount;i++){
+                float sign=rng.nextBoolean()?1f:-1f;
+                normals[i*3]=nx*sign;normals[i*3+1]=ny*sign;normals[i*3+2]=nz*sign;
+            }
+            for(int i=0;i<n;i++)group[i]=rng.nextInt(sourceCount);
+            if(n>0&&trial%4==0){int c=group[n-1]*3;normals[c]=normals[c+1]=normals[c+2]=0f;}
+            float cx=rng.nextFloat(),cy=rng.nextFloat(),cz=rng.nextFloat(),limit=0.9999f;
+            float[] expected=new float[n],actual=new float[n];
+            boolean valid=true;
+            for(int i=0;i<n;i++){
+                int c=group[i]*3;
+                float dot=normals[c]*nx+normals[c+1]*ny+normals[c+2]*nz;
+                if(Math.abs(dot)<limit){valid=false;break;}
+                expected[i]=(nx*(centers[c]-cx)+ny*(centers[c+1]-cy)+nz*(centers[c+2]-cz))*(dot<0?1:-1);
+            }
+            int status=VectorDistanceBridge.tryParallelKeys(centers,normals,group,actual,nx,ny,nz,cx,cy,cz,limit);
+            if(status!=(valid?1:-1))throw new AssertionError("parallel classification differs");
+            if(valid)for(int i=0;i<n;i++)if(Float.floatToIntBits(expected[i])!=Float.floatToIntBits(actual[i]))
+                throw new AssertionError("parallel key differs");
+        }
+        System.out.println("Vector parallel key equivalence passed");
+    }
     static long measure(boolean simd,float[] centers,float[] out,int iterations) {
         long begin=System.nanoTime();
         for(int i=0;i<iterations;i++) {
@@ -49,10 +80,13 @@ public final class VectorDistanceBench {
             float[] out={123f};
             if(VectorDistanceBridge.tryFill(new float[3],out,0f,0f,0f)||out[0]!=123f)
                 throw new AssertionError("Unavailable or disabled kernel did not fall back");
+            if(VectorDistanceBridge.tryParallelKeys(new float[3],new float[3],new int[]{0},out,1f,0f,0f,0f,0f,0f,0.9999f)!=0||out[0]!=123f)
+                throw new AssertionError("Parallel kernel fallback failed");
             System.out.println("Vector fallback passed");
             return;
         }
         verify();
+        verifyParallel();
         if(args.length==1 && args[0].equals("--verify")) return;
         if(args.length!=0) throw new IllegalArgumentException("Usage: [--verify]");
         System.out.println("Kernel-only diagnostic; not FPS or end-to-end sorting throughput.");

@@ -1021,6 +1021,18 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentQuadRecorder.java",
       "before": "    private static final int EXPECTED_QUADS = 1000;",
       "after": "    // Most worker/pass recorders never see a thousand translucent quads.\n    // Fastutil grows these private arrays as needed; keep a small initial footprint.\n    private static final int EXPECTED_QUADS = 64;"
+    },
+    {
+      "id": "parallel-order-optional-vector",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "        float[] keys = new float[group.length];\n        for (int i = 0; i < group.length; i++) {\n            int quad = group[i];\n            int c = quad * 3;\n            float dot = normals[c] * nx + normals[c + 1] * ny + normals[c + 2] * nz;\n            if (Math.abs(dot) < 1 - QuadSet.EPSILON) return null;\n            keys[i] = (nx * (centers[c] - camX) + ny * (centers[c + 1] - camY) + nz * (centers[c + 2] - camZ)) * (dot < 0 ? 1 : -1);\n        }",
+      "after": "        float[] keys = new float[group.length];\n        int vectorStatus = group.length >= 128\n                ? VectorDistanceBridge.tryParallelKeys(centers, normals, group, keys, nx, ny, nz,\n                    camX, camY, camZ, 1 - QuadSet.EPSILON) : 0;\n        if (vectorStatus < 0) return null;\n        if (vectorStatus == 0) {\n            for (int i = 0; i < group.length; i++) {\n                int quad = group[i];\n                int c = quad * 3;\n                float dot = normals[c] * nx + normals[c + 1] * ny + normals[c + 2] * nz;\n                if (Math.abs(dot) < 1 - QuadSet.EPSILON) return null;\n                keys[i] = (nx * (centers[c] - camX) + ny * (centers[c + 1] - camY) + nz * (centers[c + 2] - camZ)) * (dot < 0 ? 1 : -1);\n            }\n        }"
+    },
+    {
+      "id": "compact-shader-tex-low-bits",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
+      "before": "    uvec2 coord = (tex_coord << 2u) | ((uvec2(light_coord & 0xFFFFu) >> uvec2(4u, 6u)) & uvec2(0x3u));",
+      "after": "    // The final two-bit mask already excludes all other draw/light bits.\n    uvec2 coord = (tex_coord << 2u) | ((uvec2(light_coord) >> uvec2(4u, 6u)) & uvec2(0x3u));"
     }
   ]
 }
