@@ -121,5 +121,14 @@ Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.
 - [x] Linear geometry union offsets, hoisted parallel normal reference/array, smaller initial recorder capacity and redundant GLSL mask elimination.
 - [x] Optional vector parallel-plane classification/projection kernel and packaged Java25 equivalence/fallback check; diagnostic benchmark and one-shot target JVM flag inspection.
 - [x] 172 transformations, 35 dedicated JUnit tests and mandatory indirect batch byte/lifecycle probe; previous gates retained.
-- [ ] Verify R10 CI and release; R9 rollback. Physical A/B of optional SIMD, recorder growth/retention, direct versus indirect CPU/GPU time and shared-memory contention.
+- [x] Verify R10 CI and release (47928665931).
+- [ ] Physical A/B of optional SIMD, recorder growth/retention, direct versus indirect CPU/GPU time and shared-memory contention.
 - [ ] Further full scatter/gather zero-copy, native/GPU synchronization, actual RDNA2 ISA specialization and additional broad SIMD only with measured evidence. Core Celeritas first; Dynamic Lights and DH remain deferred. No PGO or forced flags.
+
+## R11 visibility, upload and metadata candidate
+
+- [x] Sorted facing mask traversal, insertion-coalesced staging queue, atlas owner-row and neighbor fast paths, FULL metadata unchanged-base fast path, bounded primitive metrics ring, priority head steal and quad-relative light packing.
+- [x] Optional 256-bit visibility frame decoder with exact narrowing and scalar fallback, local Java21 decoder smoke across 4097 lengths; packaged Java25 equivalence/fallback gate and benchmark extended.
+- [x] 187 guarded transformations, 37 dedicated JUnit methods, mandatory mesh metadata byte-addressed test double plus all previous gates; no test bypass.
+- [ ] Verify R11 CI/release; R10 fallback. Verify visual correctness, chunk unload/reload, sorted transparency and physical GPU memory behavior.
+- [ ] Measure optional paths independently and tune only with physical evidence. Universal zero-copy, true driver ISA specialization, GPU fence redesign and automatic whole-game tuning remain unimplemented. Existing scalar snapshot may already auto-vectorize; no claim of reduced copy bytes. Dynamic Lights and DH remain deferred.

@@ -1,4 +1,4 @@
-# Development handoff (R10)
+# Development handoff (R11)
 
 Repository: https://github.com/GraderGamer2/GG2-s-1.12.2-Minecraft-Celeritas-Specifically-For-My-Hardware
 
@@ -25,3 +25,6 @@ R8 passed CI/release, run 47861270570. R9 staged: 159 mandatory transformations,
 
 ## R10 continuation update
 R9 CI passed run 47867874005. R10 staged with 172 transformations, 35 dedicated JUnit methods, indirect draw byte probe, optional parallel-projection SIMD and expanded diagnostic scripts. Read docs/R10-RENDERER-AUDIT.md. Verify R10 live before claiming success. R9 is verified fallback. User asked whether aggressive flags apply: no GCC flags for Java bytecode; the separate custom JRE source already uses Zen3 march/mtune, O3, LTO and effective-command audits. Verify installed JRE flags/module separately; no changes to that repo. No physical benchmark, no measured speed claims. Dynamic Lights and Distant Horizons later, not part of core work. Preserve previous gates and one consolidated build per revision.
+
+## R11 continuation update
+R10 passed CI run 47928665931; owner tested Minecraft with new Celeritas and reported normal gameplay, logs showed normal shutdown, no apparent Celeritas runtime regression. Exact installed checksum and speed not verified. R11 staged with 187 guarded transformations, 37 dedicated JUnit methods, mandatory metadata memory test double, optional 256-bit visibility frame kernel (local Java21 standalone smoke passed 4097 lengths; Java25 packaged gate pending). Read docs/R11-RENDERER-AUDIT.md. Verify live R11 CI before claiming success. R10 fallback. Core Celeritas first; Dynamic Lights, DH and JRE untouched. User wants consolidated work, not individual builds. No measured speed claims or speculative forced settings. Broader zero-copy, driver ISA and automatic tuning remain open; profile before major redesign.

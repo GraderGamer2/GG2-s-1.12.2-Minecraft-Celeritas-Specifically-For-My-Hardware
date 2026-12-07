@@ -101,3 +101,10 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Linear geometry union offsets, hoisted parallel-order normal loads, smaller initial translucent recorder arrays; compact shader bit extraction simplification.
 - Optional 256-bit parallel-plane key/classification SIMD kernel with scalar fallback; extend packaged Java25 checks, diagnostic benchmarks and one-shot JVM flag inspector.
 - 13 new guarded transformations (172 total), 35 JUnit methods, indirect batch probe and all prior gates. R9 passed (47867874005), R10 pending. No changes to custom JRE or companion mods. No measured performance claims.
+
+## R11 visibility, upload and metadata candidate (staged)
+
+- Iterate populated sorted facing mask bits, skip redundant staging-command consolidation, hoist atlas row invariants and direct neighbor checks.
+- Skip FULL row rebase if valid contiguous mesh base offsets unchanged; bounded primitive metrics ring grows from 128 to 10000; head-job steal fast path; exact quad-relative light packing.
+- Optional 256-bit visibility frame decoding, exact 64-to-32-bit conversion, independently reversible and scalar fallback; local Java21 decoder smoke passed 4097 lengths, Java25 packaged gate pending.
+- 15 new transformations (187 total), 37 JUnit methods, new byte-addressed metadata probe, prior tests retained. R10 CI passed (47928665931); R11 pending. No measured FPS/driver ISA claims.
