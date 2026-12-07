@@ -866,7 +866,7 @@ public final class GG2RendererTest {
     @Test
     void directLightPackingPreservesOriginalBytes() throws Exception {
         Random rng=new Random(680);
-        for(var type:new Class<?>[]{CompactChunkVertex.class,VanillaLikeChunkVertex.class}){
+        for(var type:new Class<?>[]{CompactChunkVertex.class,VanillaLikeChunkVertex.class,QuadRelativeChunkVertex.class}){
             var method=type.getDeclaredMethod("encodeLight",int.class);method.setAccessible(true);
             for(int i=0;i<100000;i++){
                 int light=rng.nextInt();
@@ -943,5 +943,68 @@ public final class GG2RendererTest {
             assertEquals(0,recorder.toQuadSet().count());
             assertSame(SortState.NONE,recorder.getSortState());
         }
+    }
+
+    @Test
+    void stealingHeadAndInteriorPreservesQueuePermits() throws Exception {
+        Class<?> queueType=Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobQueue");
+        Class<?> jobType=Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobTyped");
+        Class<?> jobInterface=Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJob");
+        var queueCtor=queueType.getDeclaredConstructor();
+        var jobCtor=jobType.getDeclaredConstructors()[0];
+        queueCtor.setAccessible(true);jobCtor.setAccessible(true);
+        var add=queueType.getDeclaredMethod("add",jobType,long.class);
+        var poll=queueType.getDeclaredMethod("pollJob");
+        var steal=queueType.getDeclaredMethod("stealJob",jobInterface);
+        var size=queueType.getDeclaredMethod("size");
+        for(var method:new Method[]{add,poll,steal,size})method.setAccessible(true);
+        Random rng=new Random(7735);
+        for(int trial=0;trial<500;trial++){
+            Object queue=queueCtor.newInstance();
+            var jobs=new ArrayList<Object>();
+            var order=new ArrayList<Integer>();
+            long[] priorities=new long[64];
+            for(int i=0;i<64;i++){
+                Object job=jobCtor.newInstance(null,null);
+                jobs.add(job);order.add(i);
+                priorities[i]=rng.nextInt(8);
+                add.invoke(queue,job,priorities[i]);
+            }
+            order.sort(java.util.Comparator.comparingLong(i->priorities[i]));
+            Object head=jobs.get(order.remove(0));
+            assertEquals(true,steal.invoke(queue,head));
+            Object interior=jobs.get(order.remove(order.size()/2));
+            assertEquals(true,steal.invoke(queue,interior));
+            assertEquals(false,steal.invoke(queue,head));
+            assertEquals(order.size(),size.invoke(queue));
+            for(int index:order)assertSame(jobs.get(index),poll.invoke(queue));
+            assertEquals(0,size.invoke(queue));
+            assertNull(poll.invoke(queue));
+        }
+    }
+
+    @Test
+    void metricsGrowthAndRolloverMatchReferenceWindow(){
+        var metrics=new org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobMetricsTracker.MetricsData();
+        var reference=new java.util.ArrayDeque<Long>();
+        Random rng=new Random(680);
+        double ema=0;
+        for(int i=0;i<23000;i++){
+            long value=rng.nextInt(1000000);
+            ema=i==0?value:ema+0.05*(value-ema);
+            metrics.collect(value);
+            reference.addLast(value);
+            if(reference.size()>10000)reference.removeFirst();
+            if(i<140||i%113==0){
+                var expected=reference.stream().mapToLong(Long::longValue).summaryStatistics();
+                var stats=metrics.getStats();
+                assertEquals(expected.getSum()/expected.getCount(),stats.avg());
+                assertEquals(expected.getMin(),stats.min());
+                assertEquals(expected.getMax(),stats.max());
+                assertEquals(Double.doubleToLongBits(ema),Double.doubleToLongBits(metrics.getAverageNanos(-1)));
+            }
+        }
+        metrics.flipInterval();
+        assertEquals(23000,metrics.getObservationsInLastTimeInterval());
     }
 }
