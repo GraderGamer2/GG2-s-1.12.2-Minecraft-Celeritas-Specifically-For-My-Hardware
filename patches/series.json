@@ -955,6 +955,72 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/VanillaLikeChunkVertex.java",
       "before": "        int block = light & 0xFF;\n        int sky = (light >> 16) & 0xFF;\n        return ((block << 0) | (sky << 8));",
       "after": "        // Keep block byte and shift sky byte directly into its packed lane.\n        return (light & 0xFF) | ((light >>> 8) & 0xFF00);"
+    },
+    {
+      "id": "batch-nonuniform-capacity",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);\n            fillPerSectionRuns",
+      "after": "            // A seven-bit mask has at most four disjoint runs.\n            var batch = createBatch(sectionCount * ((ModelQuadFacing.COUNT + 1) / 2));\n            fillPerSectionRuns"
+    },
+    {
+      "id": "batch-use-precomputed-nonuniform-runs",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "            // A do-while loop is chosen because UNASSIGNED is always marked as visible by getVisibleFaces, so the mask\n            // is never zero and there is always an attempt to emit at least one run.\n            do {\n                int firstFacing = Integer.numberOfTrailingZeros(mask);\n                int lastFacing = firstFacing + Integer.numberOfTrailingZeros(~(mask >>> firstFacing)) - 1;\n\n                int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);\n                int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);\n\n                previousEnd = writeUnsorted(batch, start, end, primitiveType, sectionStart, previousEnd);\n\n                // Runs are found in ascending order, so clear all bits below what we just consumed.\n                mask &= -1 << (lastFacing + 1);\n            } while (mask != 0);",
+      "after": "            long runs = packRuns(mask);\n            int count = runCount(runs);\n            for (int run = 0; run < count; run++) {\n                int firstFacing = runFirst(runs, run);\n                int lastFacing = runLast(runs, run);\n\n                int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);\n                int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);\n\n                previousEnd = writeUnsorted(batch, start, end, primitiveType, sectionStart, previousEnd);\n            }"
+    },
+    {
+      "id": "batch-single-run-skip-empty",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "            batch.appendDrawCommand(start, SectionRenderDataUnsafe.elementsForVertices(end - start, primitiveType), 0L);",
+      "after": "            int elements = SectionRenderDataUnsafe.elementsForVertices(end - start, primitiveType);\n            if (elements != 0) batch.appendDrawCommand(start, elements, 0L);"
+    },
+    {
+      "id": "batch-power-of-two-floor-div",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "            int lastBelow = Math.floorDiv(camera - offset, 16);",
+      "after": "            int lastBelow = (camera - offset) >> 4;"
+    },
+    {
+      "id": "indirect-command-init-on-append",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/device/IndirectMultiDrawBatch.java",
+      "before": "        // Prefill the constants that never change between commands.\n        long ptr = this.pCommands;\n        for (int i = 0; i < allocCount; i++) {\n            LWJGL.memPutInt(ptr + 4L, 1); // instanceCount\n            LWJGL.memPutInt(ptr + 16L, 0); // baseInstance\n            ptr += COMMAND_SIZE;\n        }\n\n        this.bufferObject = new GlMutableBuffer();",
+      "after": "        // Initialize constants only for emitted commands, not unused capacity.\n        // The CPU storage is private and only the written prefix is uploaded.\n        try {\n            this.bufferObject = new GlMutableBuffer();\n        } catch (RuntimeException | Error failure) {\n            LWJGL.nmemAlignedFree(this.pCommands);\n            this.pCommands = LWJGLServiceProvider.NULL;\n            throw failure;\n        }"
+    },
+    {
+      "id": "indirect-command-append-complete",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/device/IndirectMultiDrawBatch.java",
+      "before": "        int index = this.size;\n\n        long ptr = this.pCommands + ((long) index * COMMAND_SIZE);\n\n        LWJGL.memPutInt(ptr + 0L, elementCount); // count\n        LWJGL.memPutInt(ptr + 8L, (int) (elementPointer / 4L)); // firstIndex\n        LWJGL.memPutInt(ptr + 12L, baseVertex); // baseVertex\n\n        // Element counts are never negative, so the sign bit of the negation is set iff the command is non-empty.\n        this.size = index + ((-elementCount) >>> 31);",
+      "after": "        if (elementCount == 0) return;\n        int index = this.size;\n\n        long ptr = this.pCommands + ((long) index * COMMAND_SIZE);\n\n        LWJGL.memPutInt(ptr + 0L, elementCount); // count\n        LWJGL.memPutInt(ptr + 4L, 1); // instanceCount\n        LWJGL.memPutInt(ptr + 8L, (int) (elementPointer / 4L)); // firstIndex\n        LWJGL.memPutInt(ptr + 12L, baseVertex); // baseVertex\n        LWJGL.memPutInt(ptr + 16L, 0); // baseInstance\n\n        this.size = index + 1;"
+    },
+    {
+      "id": "quad-union-linear-offset",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/QuadSet.java",
+      "before": "        for (int quad = 0; quad < count; quad++) {\n            if (isDegenerate(quad)) continue;\n\n            int boundOffset = quad * 6;",
+      "after": "        for (int quad = 0, boundOffset = 0, normalOffset = 0; quad < count; quad++, boundOffset += 6, normalOffset += 3) {\n            if (normals[normalOffset] == 0 && normals[normalOffset + 1] == 0 && normals[normalOffset + 2] == 0) continue;"
+    },
+    {
+      "id": "parallel-order-reference-normal-hoist",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "            float dot = quads.normalDot(quad, reference);\n            if (Math.abs(dot) < 1 - QuadSet.EPSILON) return null;\n\n            int c = quad * 3;",
+      "after": "            int c = quad * 3;\n            float dot = quads.normals()[c] * nx + quads.normals()[c + 1] * ny + quads.normals()[c + 2] * nz;\n            if (Math.abs(dot) < 1 - QuadSet.EPSILON) return null;"
+    },
+    {
+      "id": "parallel-order-normal-array-hoist",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "        float[] centers = quads.centers();\n        int far = TranslucentSorter.FAKE_STATIC_CAMERA_OFFSET;",
+      "after": "        float[] centers = quads.centers();\n        float[] normals = quads.normals();\n        int far = TranslucentSorter.FAKE_STATIC_CAMERA_OFFSET;"
+    },
+    {
+      "id": "parallel-order-use-hoisted-normals",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "            float dot = quads.normals()[c] * nx + quads.normals()[c + 1] * ny + quads.normals()[c + 2] * nz;",
+      "after": "            float dot = normals[c] * nx + normals[c + 1] * ny + normals[c + 2] * nz;"
+    },
+    {
+      "id": "recorder-lazy-array-capacity",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/TranslucentQuadRecorder.java",
+      "before": "    private static final int EXPECTED_QUADS = 1000;",
+      "after": "    // Most worker/pass recorders never see a thousand translucent quads.\n    // Fastutil grows these private arrays as needed; keep a small initial footprint.\n    private static final int EXPECTED_QUADS = 64;"
     }
   ]
 }
