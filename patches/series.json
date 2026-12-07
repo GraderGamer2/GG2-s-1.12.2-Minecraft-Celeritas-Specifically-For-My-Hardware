@@ -823,6 +823,48 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
       "before": "        commandList.allocateStorage(dstBufferObj, (long)capacity * this.stride, BUFFER_USAGE);\n\n        for (PendingBufferCopyCommand cmd : list) {\n            commandList.copyBufferSubData(srcBufferObj, dstBufferObj,\n                    (long)cmd.readOffset * this.stride,\n                    (long)cmd.writeOffset * this.stride,\n                    (long)cmd.length * this.stride);\n        }\n\n        commandList.deleteBuffer(srcBufferObj);",
       "after": "        try {\n            commandList.allocateStorage(dstBufferObj, (long)capacity * this.stride, BUFFER_USAGE);\n            for (PendingBufferCopyCommand cmd : list) {\n                commandList.copyBufferSubData(srcBufferObj, dstBufferObj,\n                        (long)cmd.readOffset * this.stride,\n                        (long)cmd.writeOffset * this.stride,\n                        (long)cmd.length * this.stride);\n            }\n        } catch (RuntimeException | Error failure) {\n            try {\n                commandList.deleteBuffer(dstBufferObj);\n            } catch (RuntimeException | Error cleanup) {\n                failure.addSuppressed(cleanup);\n            }\n            throw failure;\n        }\n\n        commandList.deleteBuffer(srcBufferObj);"
+    },
+    {
+      "id": "fallback-retain-option",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/FallbackStagingBuffer.java",
+      "before": "    private long scratchUsed;",
+      "after": "    private long scratchUsed;\n\n    private static final long RETAIN_BYTES = Math.max(0, Math.min(16,\n            Integer.getInteger(\"gg2.celeritas.fallbackRetainMiB\", 0))) * 1024L * 1024L;\n    private int idleFlips;\n    private boolean usedSinceFlip;"
+    },
+    {
+      "id": "fallback-track-active-uploads",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/FallbackStagingBuffer.java",
+      "before": "        if (length == 0) {\n            return;\n        }\n\n        if (this.scratchUsed + length > this.maxScratchCapacity) {",
+      "after": "        if (length == 0) {\n            return;\n        }\n        if (RETAIN_BYTES != 0) this.usedSinceFlip = true;\n\n        if (this.scratchUsed + length > this.maxScratchCapacity) {"
+    },
+    {
+      "id": "fallback-idle-release",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/FallbackStagingBuffer.java",
+      "before": "    public void flip() {\n\n    }",
+      "after": "    public void flip() {\n        if (RETAIN_BYTES == 0) return;\n        if (this.usedSinceFlip || !this.pendingCopies.isEmpty() || this.scratchUsed != 0\n                || this.scratchCapacity <= RETAIN_BYTES) {\n            this.idleFlips = 0;\n        } else if (++this.idleFlips >= 120) {\n            LWJGL.nmemFree(this.scratch);\n            this.scratch = 0;\n            this.scratchCapacity = 0;\n            this.idleFlips = 0;\n        }\n        this.usedSinceFlip = false;\n    }"
+    },
+    {
+      "id": "mapped-forward-fallback-flip",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "    public void flip() {\n        if (this.unfencedBytes > 0) {",
+      "after": "    public void flip() {\n        this.fallbackStagingBuffer.flip();\n        if (this.unfencedBytes > 0) {"
+    },
+    {
+      "id": "quad-late-secondary-max",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/QuadSet.java",
+      "before": "        float pMin = minDot(p, qnx, qny, qnz), qMax = maxDot(q, pnx, pny, pnz);",
+      "after": "        // Delay the secondary projection until the first predicate passes.\n        float pMin = minDot(p, qnx, qny, qnz);"
+    },
+    {
+      "id": "quad-secondary-max-after-pass",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/QuadSet.java",
+      "before": "        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;",
+      "after": "        float qMax = maxDot(q, pnx, pny, pnz);\n        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;"
+    },
+    {
+      "id": "visible-single-minimum-fastpath",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/VisibleChunkCollector.java",
+      "before": "        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        // GG2: candidates are discarded after this method.",
+      "after": "        if (k == 1) {\n            long min = keys[0];\n            for (int i = 1; i < count; i++) min = Math.min(min, keys[i]);\n            keys[0] = min;\n            return;\n        }\n        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        // GG2: candidates are discarded after this method."
     }
   ]
 }
