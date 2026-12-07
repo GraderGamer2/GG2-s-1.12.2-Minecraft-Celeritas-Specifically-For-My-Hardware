@@ -1033,6 +1033,72 @@
       "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
       "before": "    uvec2 coord = (tex_coord << 2u) | ((uvec2(light_coord & 0xFFFFu) >> uvec2(4u, 6u)) & uvec2(0x3u));",
       "after": "    // The final two-bit mask already excludes all other draw/light bits.\n    uvec2 coord = (tex_coord << 2u) | ((uvec2(light_coord) >> uvec2(4u, 6u)) & uvec2(0x3u));"
+    },
+    {
+      "id": "sorted-draw-iterate-populated-mask",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "            long pMeshData = pBase + ((sections[cursor] & 0xFF) * stride);\n\n            for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {\n                int count = SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType);\n                // GG2: sorted passes normally use only UNASSIGNED. Avoid\n                // fetching offsets and writing native commands for empty faces.",
+      "after": "            int sectionIndex = sections[cursor] & 0xFF;\n            long pMeshData = pBase + (sectionIndex * stride);\n            int mask = storage.getSliceMask(sectionIndex) & ((1 << ModelQuadFacing.COUNT) - 1);\n\n            // Stored slice mask is written from the same vertex counts as the row.\n            // Visit populated facings in the original ascending order.\n            while (mask != 0) {\n                int facing = Integer.numberOfTrailingZeros(mask);\n                mask &= mask - 1;\n                int count = SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType);"
+    },
+    {
+      "id": "mapped-no-repeat-coalescing",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "        int commands = consolidateCopies(this.pendingCopies);",
+      "after": "        // appendCopy maintains the coalesced invariant on every insertion.\n        // No other path adds to this private queue; avoid a second full scan.\n        int commands = this.pendingCopies.size();"
+    },
+    {
+      "id": "atlas-owner-row-offset",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "            for (int cy = cy0; cy < cy1; cy++) {\n                for (int cx = cx0; cx < cx1; cx++) {\n                    int cell = cy * cellsX + cx;",
+      "after": "            for (int cy = cy0; cy < cy1; cy++) {\n                int row = cy * cellsX;\n                boolean partialRow = !aligned || (partialY && cy == cy1 - 1);\n                for (int cx = cx0; cx < cx1; cx++) {\n                    int cell = row + cx;"
+    },
+    {
+      "id": "atlas-owner-row-partial",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "                    if (owners[cell] != NO_OWNER || !aligned\n                            || (partialX && cx == cx1 - 1) || (partialY && cy == cy1 - 1)) {",
+      "after": "                    if (owners[cell] != NO_OWNER || partialRow\n                            || (partialX && cx == cx1 - 1)) {"
+    },
+    {
+      "id": "atlas-direct-neighbor-row",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "        for (int cy = 0; cy < cellsY; cy++) {\n            for (int cx = 0; cx < cellsX; cx++) {\n                int cell = cy * cellsX + cx;\n\n                if (owners[cell] <= NO_OWNER) {\n                    data[cell] = FALLBACK;\n                    continue;\n                }\n\n                int flags = 0;\n\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx - 1, cy)) {\n                    flags |= BORDER_LEFT;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx + 1, cy)) {\n                    flags |= BORDER_RIGHT;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx, cy - 1)) {\n                    flags |= BORDER_TOP;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx, cy + 1)) {\n                    flags |= BORDER_BOTTOM;\n                }",
+      "after": "        for (int cy = 0; cy < cellsY; cy++) {\n            int row = cy * cellsX;\n            boolean top = cy == 0, bottom = cy == cellsY - 1;\n            for (int cx = 0; cx < cellsX; cx++) {\n                int cell = row + cx;\n                int owner = owners[cell];\n\n                if (owner <= NO_OWNER) {\n                    data[cell] = FALLBACK;\n                    continue;\n                }\n\n                int flags = 0;\n\n                if (cx == 0 || owners[cell - 1] != owner) {\n                    flags |= BORDER_LEFT;\n                }\n                if (cx == cellsX - 1 || owners[cell + 1] != owner) {\n                    flags |= BORDER_RIGHT;\n                }\n                if (top || owners[cell - cellsX] != owner) {\n                    flags |= BORDER_TOP;\n                }\n                if (bottom || owners[cell + cellsX] != owner) {\n                    flags |= BORDER_BOTTOM;\n                }"
+    },
+    {
+      "id": "metrics-small-initial-buffer",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "        private final LongArrayList observations = new LongArrayList(MAX_OBSERVATIONS);",
+      "after": "        private final LongArrayList observations = new LongArrayList(128);"
+    },
+    {
+      "id": "metrics-direct-scan",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "            var iter = observations.iterator();\n            long sum = 0;\n            long min = Long.MAX_VALUE;\n            long max = Long.MIN_VALUE;\n            while (iter.hasNext()) {\n                long observation = iter.nextLong();",
+      "after": "            long[] values = observations.elements();\n            long sum = 0;\n            long min = Long.MAX_VALUE;\n            long max = Long.MIN_VALUE;\n            for (int i = 0; i < count; i++) {\n                long observation = values[i];"
+    },
+    {
+      "id": "full-rebase-skip-unchanged",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/data/SectionRenderDataUnsafe.java",
+      "before": "            public void rebase(long ptr, int vertexOffset, int indexOffset, ChunkPrimitiveType primitiveType) {\n                for (int facing = 0; facing < NUM_FACINGS; facing++) {\n                    LWJGL.memPutInt(pVertexOffset(ptr, facing), vertexOffset);",
+      "after": "            public void rebase(long ptr, int vertexOffset, int indexOffset, ChunkPrimitiveType primitiveType) {\n                // Offsets in a FULL row are contiguous and derived from unchanged\n                // element counts. An unchanged pair of bases needs no rewrite.\n                if (LWJGL.memGetInt(pVertexOffset(ptr, 0)) == vertexOffset\n                        && LWJGL.memGetInt(pIndexOffset(ptr, 0)) == indexOffset) {\n                    return;\n                }\n                for (int facing = 0; facing < NUM_FACINGS; facing++) {\n                    LWJGL.memPutInt(pVertexOffset(ptr, facing), vertexOffset);"
+    },
+    {
+      "id": "quadrelative-light-pack",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/QuadRelativeChunkVertex.java",
+      "before": "        int block = light & 0xFF;\n        int sky = (light >> 16) & 0xFF;\n        return block | (sky << 8);",
+      "after": "        return (light & 0xFF) | ((light >>> 8) & 0xFF00);"
+    },
+    {
+      "id": "queue-steal-head-fastpath",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobQueue.java",
+      "before": "            success = this.jobs.remove(job);",
+      "after": "            // Identity head match is common for important jobs; avoid a\n            // linear search while holding the queue monitor.\n            if (this.jobs.peek() == job && job != null) {\n                this.jobs.poll();\n                success = true;\n            } else {\n                success = this.jobs.remove(job);\n            }"
+    },
+    {
+      "id": "snapshot-vector-optional",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/SectionLattice.java",
+      "before": "        for (int i = 0; i < src.length; i++) {\n            dst[i] = (int) (src[i] >>> FRAME_SHIFT);\n        }\n\n        return new VisibilitySnapshot",
+      "after": "        if (src.length < 1024 || !org.embeddedt.embeddium.impl.render.chunk.sorting.VectorDistanceBridge.tryDecodeFrames(src, dst)) {\n            for (int i = 0; i < src.length; i++) {\n                dst[i] = (int) (src[i] >>> FRAME_SHIFT);\n            }\n        }\n\n        return new VisibilitySnapshot"
     }
   ]
 }
