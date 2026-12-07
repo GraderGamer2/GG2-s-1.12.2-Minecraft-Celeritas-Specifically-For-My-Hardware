@@ -64,7 +64,7 @@ def main():
         skipped += int(row.get("skipped", 0))
     if total <= skipped or failed or errors:
         raise RuntimeError(f"Common regression test gate: total={total}, failures={failed}, errors={errors}, skipped={skipped}")
-    if gg2_tests < 6:
+    if gg2_tests < 12:
         raise RuntimeError("GG2 renderer tests did not all execute")
     patches = json.loads((dist / "patch-report.json").read_text())
     if not patches or any(p["status"] != "applied" for p in patches):

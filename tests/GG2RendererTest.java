@@ -188,4 +188,141 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void packedShortPairsRetainNativeBytes() {
+        Random rng = new Random(25);
+        for (var order : new java.nio.ByteOrder[]{java.nio.ByteOrder.LITTLE_ENDIAN, java.nio.ByteOrder.BIG_ENDIAN}) {
+            ByteBuffer original = ByteBuffer.allocate(4).order(order);
+            ByteBuffer actual = ByteBuffer.allocate(4).order(order);
+            for (int i = 0; i < 100_000; i++) {
+                int a = rng.nextInt(), b = rng.nextInt();
+                original.putShort(0, (short) a).putShort(2, (short) b);
+                actual.putInt(0, CompactChunkVertex.packShortPair(a, b, order == java.nio.ByteOrder.LITTLE_ENDIAN));
+                assertArrayEquals(original.array(), actual.array());
+            }
+        }
+    }
+
+    private static int originalRound(int value, int shift) {
+        return shift == 0 ? value : (value + (1 << (shift - 1))) >> shift;
+    }
+
+    private static int originalShift(int x, int y, int z, int ox, int oy, int oz) {
+        for (int shift = 0; shift < 7; shift++) {
+            if (originalRound(x, shift) - (((ox - 32) << 18) >> shift) <= (1 << 21) - 1
+                    && originalRound(y, shift) - (((oy - 32) << 18) >> shift) <= (1 << 21) - 1
+                    && originalRound(z, shift) - (((oz - 32) << 18) >> shift) <= (1 << 21) - 1) {
+                return shift;
+            }
+        }
+        return 7;
+    }
+
+    @Test
+    void quadRelativeShiftMatchesOriginal() {
+        Random rng = new Random(88);
+        int lo = -8 << 20, hi = 24 << 20;
+        for (int i = 0; i < 100_000; i++) {
+            int x = lo + rng.nextInt(hi - lo + 1);
+            int y = lo + rng.nextInt(hi - lo + 1);
+            int z = lo + rng.nextInt(hi - lo + 1);
+            int ox = rng.nextInt(128), oy = rng.nextInt(128), oz = rng.nextInt(128);
+            assertEquals(originalShift(x,y,z,ox,oy,oz), QuadRelativeChunkVertex.chooseShift(x,y,z,ox,oy,oz));
+        }
+        for (int shift = 0; shift < 5; shift++) {
+            int boundary = (((1 << 21) - 1) << shift) - (shift == 0 ? 0 : 1 << (shift - 1));
+            for (int offset = -2; offset <= 2; offset++) {
+                int x = boundary + offset;
+                assertEquals(originalShift(x,0,0,32,32,32), QuadRelativeChunkVertex.chooseShift(x,0,0,32,32,32));
+            }
+        }
+    }
+
+    private static ModelQuadFacing originalFace(float x, float y, float z) {
+        if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) return ModelQuadFacing.UNASSIGNED;
+        float max = 0;
+        ModelQuadFacing closest = null;
+        for (var face : ModelQuadFacing.DIRECTIONS) {
+            float dot = x * face.getStepX() + y * face.getStepY() + z * face.getStepZ();
+            if (dot > max) {
+                max = dot;
+                closest = face;
+            }
+        }
+        return closest != null && Math.abs(max - 1.0f) < 1.0E-5F ? closest : ModelQuadFacing.UNASSIGNED;
+    }
+
+    @Test
+    void axialNormalClassificationMatchesOriginal() {
+        Random rng = new Random(680);
+        for (int i = 0; i < 100_000; i++) {
+            float x = Float.intBitsToFloat(rng.nextInt());
+            float y = Float.intBitsToFloat(rng.nextInt());
+            float z = Float.intBitsToFloat(rng.nextInt());
+            assertSame(originalFace(x,y,z), org.embeddedt.embeddium.impl.util.QuadUtil.findNormalFace(x,y,z));
+        }
+        float[] edge = {0.0f, -0.0f, 1f, -1f, 0.999991f, -0.999991f, 1.00001f,
+                Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, Float.MIN_VALUE};
+        for (float x : edge) for (float y : edge) for (float z : edge) {
+            assertSame(originalFace(x,y,z), org.embeddedt.embeddium.impl.util.QuadUtil.findNormalFace(x,y,z));
+        }
+    }
+
+    @Test
+    void cullRunPlansRepresentEveryMaskExactly() throws Exception {
+        var method = org.embeddedt.embeddium.impl.render.chunk.multidraw.BatchAssembler.class
+                .getDeclaredMethod("packRuns", int.class);
+        method.setAccessible(true);
+        for (int mask = 0; mask < (1 << ModelQuadFacing.COUNT); mask++) {
+            long actual = (long) method.invoke(null, mask);
+            long expected = 0;
+            int count = 0;
+            for (int i = 0; i < ModelQuadFacing.COUNT; i++) {
+                if ((mask & (1 << i)) == 0) continue;
+                int first = i;
+                while (i + 1 < ModelQuadFacing.COUNT && (mask & (1 << (i + 1))) != 0) i++;
+                expected |= ((long) first << (8 * count)) | ((long) i << (8 * count + 4));
+                count++;
+            }
+            expected |= (long) count << 32;
+            assertEquals(expected, actual, "mask=" + mask);
+        }
+    }
+
+    @Test
+    void metricRingPreservesStatistics() {
+        var metrics = new org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobMetricsTracker.MetricsData();
+        assertEquals(0, metrics.getStats().avg());
+        long sum = 0;
+        for (int i = 0; i < 12000; i++) {
+            metrics.collect(i);
+            if (i >= 2000) sum += i;
+        }
+        var stats = metrics.getStats();
+        assertEquals(sum / 10000, stats.avg());
+        assertEquals(2000, stats.min());
+        assertEquals(11999, stats.max());
+        metrics.flipInterval();
+        assertEquals(12000, metrics.getObservationsInLastTimeInterval());
+    }
+
+    @Test
+    void cutoffLookupMatchesOriginal() {
+        for (int i = -1000; i <= 6000; i++) {
+            float f = i / 10000f;
+            AlphaCutoffParameter expected = null;
+            for (var value : AlphaCutoffParameter.values()) {
+                if (Math.abs(value.cutoff() - f) < 0.001f) {
+                    expected = value;
+                    break;
+                }
+            }
+            if (expected == null) {
+                assertThrows(IllegalArgumentException.class, () -> AlphaCutoffParameter.valueOf(f));
+            } else {
+                assertSame(expected, AlphaCutoffParameter.valueOf(f));
+            }
+        }
+    }
 }

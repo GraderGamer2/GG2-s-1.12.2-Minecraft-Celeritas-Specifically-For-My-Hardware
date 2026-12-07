@@ -85,6 +85,84 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
       "before": "        for (CopyCommand command : consolidateCopies(this.pendingCopies)) {\n            this.unfencedBytes += command.bytes;\n\n            commandList.copyBufferSubData(this.mappedBuffer.buffer, command.buffer, command.readOffset, command.writeOffset, command.bytes);\n        }\n\n        this.start = this.pos;\n    }\n\n    private static List<CopyCommand> consolidateCopies(List<CopyCommand> queue) {\n        List<CopyCommand> merged = new ArrayList<>();\n        CopyCommand last = null;\n\n        int numCommands = queue.size();\n        //noinspection ForLoopReplaceableByForEach\n        for (int i = 0; i < numCommands; i++) {\n            CopyCommand command = queue.get(i);\n\n            if (last != null) {\n                if (last.buffer == command.buffer &&\n                        last.writeOffset + last.bytes == command.writeOffset &&\n                        last.readOffset + last.bytes == command.readOffset) {\n                    last.bytes += command.bytes;\n                    continue;\n                }\n            }\n\n            merged.add(last = new CopyCommand(command));\n        }\n\n        queue.clear();\n\n        return merged;\n    }",
       "after": "        int commands = consolidateCopies(this.pendingCopies);\n        try {\n            for (int i = 0; i < commands; i++) {\n                CopyCommand command = this.pendingCopies.get(i);\n                this.unfencedBytes += command.bytes;\n\n                commandList.copyBufferSubData(this.mappedBuffer.buffer, command.buffer, command.readOffset, command.writeOffset, command.bytes);\n            }\n        } finally {\n            // Match the upstream queue-clearing behavior even if a GL call fails.\n            this.pendingCopies.clear();\n        }\n\n        this.start = this.pos;\n    }\n\n    // GG2: compact the exclusively owned queue in place; no replacement list\n    // or duplicate CopyCommand for every non-mergeable run. The prefix has\n    // exactly the same ordering and merge conditions as the old result list.\n    private static int consolidateCopies(List<CopyCommand> queue) {\n        CopyCommand last = null;\n        int merged = 0;\n        int numCommands = queue.size();\n        for (int i = 0; i < numCommands; i++) {\n            CopyCommand command = queue.get(i);\n\n            if (last != null && last.buffer == command.buffer &&\n                    last.writeOffset + last.bytes == command.writeOffset &&\n                    last.readOffset + last.bytes == command.readOffset) {\n                last.bytes += command.bytes;\n                continue;\n            }\n\n            queue.set(merged++, command);\n            last = command;\n        }\n\n        return merged;\n    }"
+    },
+    {
+      "id": "packed-short-native-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/CompactChunkVertex.java",
+      "before": "    private static void writeVertex(long ptr, Material material, ChunkVertexEncoder.Vertex vertex, int sectionIndex, int rdhFactor) {",
+      "after": "    private static final boolean LITTLE_ENDIAN = java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;\n\n    // GG2: preserve native byte order and the original unaligned fallback.\n    static int packShortPair(int first, int second, boolean littleEndian) {\n        int a = first & 0xFFFF, b = second & 0xFFFF;\n        return littleEndian ? a | (b << 16) : (a << 16) | b;\n    }\n\n    static void putShortPair(long address, int first, int second) {\n        if ((address & 3L) == 0L) {\n            LWJGL.memPutInt(address, packShortPair(first, second, LITTLE_ENDIAN));\n        } else {\n            LWJGL.memPutShort(address, (short) first);\n            LWJGL.memPutShort(address + 2, (short) second);\n        }\n    }\n\n    private static void writeVertex(long ptr, Material material, ChunkVertexEncoder.Vertex vertex, int sectionIndex, int rdhFactor) {"
+    },
+    {
+      "id": "compact-position-paired-stores",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/CompactChunkVertex.java",
+      "before": "        LWJGL.memPutShort(ptr + 0, (short) (x >>> POSITION_LOW_BITS));\n        LWJGL.memPutShort(ptr + 2, (short) (y >>> POSITION_LOW_BITS));\n        LWJGL.memPutShort(ptr + 4, (short) (z >>> POSITION_LOW_BITS));\n        LWJGL.memPutShort(ptr + 6, (short) ((x & POSITION_LOW_MASK)\n                | ((y & POSITION_LOW_MASK) << POSITION_LOW_BITS)\n                | ((z & POSITION_LOW_MASK) << (POSITION_LOW_BITS * 2))));",
+      "after": "        putShortPair(ptr, x >>> POSITION_LOW_BITS, y >>> POSITION_LOW_BITS);\n        putShortPair(ptr + 4, z >>> POSITION_LOW_BITS, (x & POSITION_LOW_MASK)\n                | ((y & POSITION_LOW_MASK) << POSITION_LOW_BITS)\n                | ((z & POSITION_LOW_MASK) << (POSITION_LOW_BITS * 2)));"
+    },
+    {
+      "id": "compact-texture-paired-stores",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/CompactChunkVertex.java",
+      "before": "        LWJGL.memPutShort(ptr + 12, (short) (u >>> TEXTURE_LOW_BITS));\n        LWJGL.memPutShort(ptr + 14, (short) (v >>> TEXTURE_LOW_BITS));",
+      "after": "        putShortPair(ptr + 12, u >>> TEXTURE_LOW_BITS, v >>> TEXTURE_LOW_BITS);"
+    },
+    {
+      "id": "quad-relative-paired-stores",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/QuadRelativeChunkVertex.java",
+      "before": "                LWJGL.memPutShort(vertexPtr, (short) (x >>> OFFSET_LOW_BITS));\n                LWJGL.memPutShort(vertexPtr + 2, (short) (y >>> OFFSET_LOW_BITS));\n                LWJGL.memPutShort(vertexPtr + 4, (short) (z >>> OFFSET_LOW_BITS));\n                LWJGL.memPutShort(vertexPtr + 6, (short) encodeLight(vertex.light));\n                LWJGL.memPutShort(vertexPtr + 8, (short) (u >>> TEXTURE_LOW_BITS));\n                LWJGL.memPutShort(vertexPtr + 10, (short) (v >>> TEXTURE_LOW_BITS));",
+      "after": "                CompactChunkVertex.putShortPair(vertexPtr, x >>> OFFSET_LOW_BITS, y >>> OFFSET_LOW_BITS);\n                CompactChunkVertex.putShortPair(vertexPtr + 4, z >>> OFFSET_LOW_BITS, encodeLight(vertex.light));\n                CompactChunkVertex.putShortPair(vertexPtr + 8, u >>> TEXTURE_LOW_BITS, v >>> TEXTURE_LOW_BITS);"
+    },
+    {
+      "id": "quad-relative-shift-single-extent",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/QuadRelativeChunkVertex.java",
+      "before": "        for (int shift = 0; shift < MAX_SHIFT; shift++) {\n            if (roundToShift(maxX, shift) - (originUnits(originX) >> shift) <= OFFSET_MAX\n                    && roundToShift(maxY, shift) - (originUnits(originY) >> shift) <= OFFSET_MAX\n                    && roundToShift(maxZ, shift) - (originUnits(originZ) >> shift) <= OFFSET_MAX) {\n                return shift;\n            }\n        }",
+      "after": "        // GG2: origins are multiples of 2^18, so translating before rounding\n        // is exact for every supported shift (0..7). Rounding is monotonic.\n        int extent = Math.max(maxX - originUnits(originX),\n                Math.max(maxY - originUnits(originY), maxZ - originUnits(originZ)));\n        for (int shift = 0; shift < MAX_SHIFT; shift++) {\n            if (roundToShift(extent, shift) <= OFFSET_MAX) {\n                return shift;\n            }\n        }"
+    },
+    {
+      "id": "normal-face-scalar-selection",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/util/QuadUtil.java",
+      "before": "        for (ModelQuadFacing face : ModelQuadFacing.DIRECTIONS) {\n            float dot = (x * face.getStepX()) + (y * face.getStepY()) + (z * face.getStepZ());\n\n            if (dot > maxDot) {\n                maxDot = dot;\n                closestFace = face;\n            }\n        }",
+      "after": "        // GG2: finite inputs and axial unit vectors make each dot exactly\n        // one signed component. Preserve original facing order and strict ties.\n        if (x > maxDot) { maxDot = x; closestFace = ModelQuadFacing.POS_X; }\n        if (y > maxDot) { maxDot = y; closestFace = ModelQuadFacing.POS_Y; }\n        if (z > maxDot) { maxDot = z; closestFace = ModelQuadFacing.POS_Z; }\n        if (-x > maxDot) { maxDot = -x; closestFace = ModelQuadFacing.NEG_X; }\n        if (-y > maxDot) { maxDot = -y; closestFace = ModelQuadFacing.NEG_Y; }\n        if (-z > maxDot) { maxDot = -z; closestFace = ModelQuadFacing.NEG_Z; }"
+    },
+    {
+      "id": "cull-run-plan-lookup",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "    private static long packRuns(int mask) {\n        long runs = 0;",
+      "after": "    private static final long[] RUN_PLANS = createRunPlans();\n\n    private static long[] createRunPlans() {\n        long[] plans = new long[1 << ModelQuadFacing.COUNT];\n        for (int mask = 0; mask < plans.length; mask++) {\n            plans[mask] = computeRuns(mask);\n        }\n        return plans;\n    }\n\n    private static long packRuns(int mask) {\n        return RUN_PLANS[mask];\n    }\n\n    private static long computeRuns(int mask) {\n        long runs = 0;"
+    },
+    {
+      "id": "metrics-primitive-iteration",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkJobMetricsTracker.java",
+      "before": "                long observation = iter.next();",
+      "after": "                long observation = iter.nextLong();"
+    },
+    {
+      "id": "alpha-cutoff-cached-values",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/material/parameters/AlphaCutoffParameter.java",
+      "before": "    public static AlphaCutoffParameter valueOf(float val) {\n        for (var param : AlphaCutoffParameter.values()) {",
+      "after": "    private static final AlphaCutoffParameter[] VALUES = values();\n\n    public static AlphaCutoffParameter valueOf(float val) {\n        for (var param : VALUES) {"
+    },
+    {
+      "id": "gl-deleted-handle-hoist",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/state/GlStateTracker.java",
+      "before": "        for (GlBufferTarget target : GlBufferTarget.VALUES) {\n            if (this.bufferState[target.ordinal()] == buffer.handle()) {\n                this.bufferState[target.ordinal()] = UNASSIGNED_HANDLE;\n            }\n        }",
+      "after": "        int handle = buffer.handle();\n        for (int i = 0; i < this.bufferState.length; i++) {\n            if (this.bufferState[i] == handle) {\n                this.bufferState[i] = UNASSIGNED_HANDLE;\n            }\n        }"
+    },
+    {
+      "id": "adaptive-scheduler-opt-in",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "    private static final boolean ENABLE_ADAPTIVE_SCHEDULING = false;",
+      "after": "    private static final boolean ENABLE_ADAPTIVE_SCHEDULING = Boolean.getBoolean(\"gg2.celeritas.adaptiveScheduling\");"
+    },
+    {
+      "id": "adaptive-scheduler-queue-cap",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "    private static final int MAX_TARGET_PER_WORKER = 64;",
+      "after": "    // GG2: opt-in controller uses a conservative snapshot queue cap on shared-memory APUs.\n    private static final int MAX_TARGET_PER_WORKER = Math.max(TASK_QUEUE_LIMIT_PER_WORKER,\n            Math.min(64, Integer.getInteger(\"gg2.celeritas.maxQueuedPerWorker\", 8)));"
+    },
+    {
+      "id": "automatic-worker-cap-opt-in",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "        int desiredThreads = Math.max(getMaxThreadCount() / 3, getMaxThreadCount() - 6);\n        if (desiredThreads < 1) {\n            return 1;\n        } else if (desiredThreads > 10) {\n            return 10;\n        } else {\n            return desiredThreads;\n        }",
+      "after": "        int maxThreads = getMaxThreadCount();\n        int desiredThreads = Math.max(maxThreads / 3, maxThreads - 6);\n        // Only affects automatic selection, never explicit user thread settings.\n        int cap = Math.max(1, Math.min(10, Integer.getInteger(\"gg2.celeritas.maxAutomaticWorkers\", 10)));\n        return Math.max(1, Math.min(cap, desiredThreads));"
     }
   ]
 }
