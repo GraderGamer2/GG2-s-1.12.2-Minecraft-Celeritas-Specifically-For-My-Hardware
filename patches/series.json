@@ -745,6 +745,36 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/QuadSet.java",
       "before": "        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;\n\n        return pMin < dots[q] - pTol && qMax > dots[p] + qTol;",
       "after": "        if (!(pMin < dots[q] - pTol)) {\n            return false;\n        }\n        float qTol = qMax - minDot(q, pnx, pny, pnz) > EPSILON ? OVERLAP_EPSILON : EPSILON;\n        return qMax > dots[p] + qTol;"
+    },
+    {
+      "id": "occlusion-cached-region-origin",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/OcclusionCuller.java",
+      "before": "            int regionX = regionOrigin(chunkX, RenderRegion.REGION_WIDTH_SH, RenderRegion.REGION_BLOCK_WIDTH);\n            int regionY = regionOrigin(chunkY, RenderRegion.REGION_HEIGHT_SH, RenderRegion.REGION_BLOCK_HEIGHT);\n            int regionZ = regionOrigin(chunkZ, RenderRegion.REGION_LENGTH_SH, RenderRegion.REGION_BLOCK_LENGTH);\n            int classification = cache.classify(regionId, regionX, regionY, regionZ);",
+      "after": "            int classification = cache.cached(regionId);\n            if (classification == RegionCullCache.UNCOMPUTED) {\n                int regionX = regionOrigin(chunkX, RenderRegion.REGION_WIDTH_SH, RenderRegion.REGION_BLOCK_WIDTH);\n                int regionY = regionOrigin(chunkY, RenderRegion.REGION_HEIGHT_SH, RenderRegion.REGION_BLOCK_HEIGHT);\n                int regionZ = regionOrigin(chunkZ, RenderRegion.REGION_LENGTH_SH, RenderRegion.REGION_BLOCK_LENGTH);\n                classification = cache.classify(regionId, regionX, regionY, regionZ);\n            }"
+    },
+    {
+      "id": "forge-layer-ordinal-hoist",
+      "path": "forge122/src/main/java/org/taumc/celeritas/impl/render/terrain/compile/VintageChunkBuildContext.java",
+      "before": "        var builder = this.worldRenderers[layer.ordinal()];\n        if (builder == null) {\n            builder = new ChunkBufferBuilder(131072, this, layer);\n            this.worldRenderers[layer.ordinal()] = builder;\n        }\n        if (!this.usedWorldRenderers[layer.ordinal()]) {\n            builder.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);\n            builder.setTranslation(-this.offX, -this.offY, -this.offZ);\n            this.usedWorldRenderers[layer.ordinal()] = true;\n        }",
+      "after": "        int index = layer.ordinal();\n        var builder = this.worldRenderers[index];\n        if (builder == null) {\n            builder = new ChunkBufferBuilder(131072, this, layer);\n            this.worldRenderers[index] = builder;\n        }\n        if (!this.usedWorldRenderers[index]) {\n            builder.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);\n            builder.setTranslation(-this.offX, -this.offY, -this.offZ);\n            this.usedWorldRenderers[index] = true;\n        }"
+    },
+    {
+      "id": "forge-skip-empty-vanilla-conversion",
+      "path": "forge122/src/main/java/org/taumc/celeritas/impl/render/terrain/compile/VintageChunkBuildContext.java",
+      "before": "        int numQuads = source.limit() / (vsize * 4);\n        long ptr = LWJGL.memAddress(source);",
+      "after": "        int numQuads = source.limit() / (vsize * 4);\n        if (numQuads == 0) {\n            return;\n        }\n        long ptr = LWJGL.memAddress(source);"
+    },
+    {
+      "id": "shader-light-unpack-direct-compact",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
+      "before": "    return ivec2((uvec2((light_coord >> 16) & 0xFFFFu) >> uvec2(0, 8)) & uvec2(0xFFu));",
+      "after": "    return ivec2((uvec2(light_coord) >> uvec2(16u, 24u)) & uvec2(0xFFu));"
+    },
+    {
+      "id": "shader-light-unpack-direct-vanilla_like",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/vanilla_like.glsl",
+      "before": "    return ivec2((uvec2((light_coord >> 16) & 0xFFFFu) >> uvec2(0, 8)) & uvec2(0xFFu));",
+      "after": "    return ivec2((uvec2(light_coord) >> uvec2(16u, 24u)) & uvec2(0xFFu));"
     }
   ]
 }

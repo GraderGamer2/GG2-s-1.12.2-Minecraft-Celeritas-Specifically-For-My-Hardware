@@ -17,3 +17,10 @@ Use full JDK25 (not necessarily stripped game JRE). Check game JRE module list w
 JAVA_HOME=/path/to/jdk25 bash scripts/benchmark-vector.sh --jar /path/to/01-celeritas-forge-mc12.2-2.6.0-dev.jar
 ```
 The tool checks scalar equivalence and reports median kernel ns/quad for several sizes. No claim of actual AVX2 solely from 256-bit species; C2 may scalarize gathers. Compare actual game results separately. For assembly analysis use a compatible hsdis/profiler only in a diagnostic session; no persistent instrumentation/PGO. 
+
+## R7 additional single-variable cases
+
+- Compare exact mesh transfer alone against exact transfer plus `-Dgg2.celeritas.meshTransferSlackKiB=64`. Monitor native retained memory and rebuild throughput; at most 256 KiB configurable slack per eligible allocation, not a global cap.
+- Compare `-Dgg2.celeritas.vectorContiguousLoads=true` with the default gather mode while vectorDistances is enabled. The benchmark script reports both modes separately, each against scalar, on the same JDK.
+- Compare mapped staging capacity 8, 16, 32 and 64 MiB via `-Dgg2.celeritas.stagingMiB=N`; use the default 16 MiB baseline. Larger buffers trade memory for potential upload headroom, not guaranteed lower stalls.
+- Compare optional pool, arena and worker switches individually using previous instructions. Do not automatically choose defaults from kernel-only benchmarks. Physical game measurements are necessary.

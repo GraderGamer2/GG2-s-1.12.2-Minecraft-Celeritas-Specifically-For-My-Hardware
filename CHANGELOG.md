@@ -69,3 +69,11 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Optional nonblocking staging pressure poll of already signaled FIFO fences; original fencing and fallback unchanged.
 - Bulk merge-sort tails preserve original ordering; single-pass AO lightmap unpack; combine built-in pulled vertex color/light corner reads with custom-format fallback.
 - 106 guarded transformations, two runtime sources, 25 dedicated JUnit tests and extended mesh/native adoption probes. Existing arena, pool and all other regression gates retained. R5 corrected workflow passed (47841614490); R6 build pending at staging.
+
+## R7 bounded ownership and locality candidate (staged)
+
+- Optional single-facing non-exact scratch transfer within configured slack and utilization limits; logical mesh length separate from native allocation capacity, physical size tracked through release/reclaim/pool.
+- Optional contiguous vector loads and shuffle/blend deinterleaving; both SIMD modes compared with scalar in packaged Java25 checks and benchmark.
+- Avoid redundant region origin calculation on cache hits and repeated search-distance squaring; hoist current quad and reject impossible translucency relations earlier.
+- Skip empty Forge conversion, reuse layer ordinal, simplify packed light extraction in built-in vertex shaders. Optional bounded mapped staging ring capacity.
+- Add 200,000 visibility predicate comparisons and native/scratch prefix lifecycle tests; 129 transformations, 26 dedicated JUnit tests. R6 passed (47855815225); R7 CI pending. No physical performance claims.

@@ -72,7 +72,18 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Add optional nonblocking staging-pressure reclamation, bulk merge tails, single-pass light unpack and combined built-in GLSL corner fetch with custom layout fallback.
 - [x] Implement optional 256-bit Vector API distance kernel, isolated resource loader with scalar fallback and mandatory packaged JAR verification under Java 25. No production module dependency in default path. Local Java 21 equivalent bridge/kernel smoke test passed 10,000 input cases; actual packaged Java 25 CI still pending at staging.
 - [x] Extend dedicated JUnit regression methods to 25, native/mesh test doubles for adoption/detach, preserve earlier gates. Include runtime sources in automatic patch policy and corresponding source.
-- [ ] Verify R6 full CI and publication. Check actual shader variants, world reload, dynamic lights and Distant Horizons compatibility; native and GL tests remain simulated.
+- [x] Verify R6 full CI and publication (47855815225).
+- [ ] Check actual shader variants, world reload, dynamic lights and Distant Horizons compatibility; native and GL tests remain simulated.
 - [ ] Run hardware A/B protocol for R3–R6 switches and compare R5/R6 default. Confirm target Vector API module availability and generated SIMD instructions; compare kernel throughput and whole-game frame times. Tune defaults only with evidence.
 - [ ] More general zero-copy for non-exact and multi-facing meshes would need new ownership and upload layout contracts; do not conflate R6 exact-fit path with universal zero-copy.
 - [ ] Profile RadeonSI compiled shaders, fence stalls, dynamic lighting, occlusion traversal and worker contention before additional changes or defaults. Distant Horizons development remains deferred; no PGO or visual quality reduction.
+
+## R7 bounded ownership and locality candidate
+
+- [x] Audit native capacity/accounting, terminal single-facing mesh lifecycle, vector gathers, visibility cache and graph traversal, Forge conversion and built-in GLSL decoding.
+- [x] Add bounded non-exact single-facing ownership transfer, logical/physical size separation and pool/reclaim accounting. Preserve exact transfer and default repeatable copy path.
+- [x] Add alternative contiguous vector loads/shuffles with packaged Java25 equivalence checks for both modes, and benchmark both against scalar.
+- [x] Add cached region-origin and squared-distance fast paths, translucent early rejection and current-quad hoisting, empty Forge conversion and ordinal reuse, packed-light shader decoding, bounded optional staging ring capacity.
+- [x] Add native prefix adoption, pool reuse and simulated leak reclamation, scratch detachment/slack/utilization checks, 200,000 visibility predicate comparisons; 26 dedicated JUnit methods total, all existing gates retained.
+- [ ] Verify R7 CI and release; physical game validation of default and each opt-in path.
+- [ ] Multi-facing zero-copy needs a scatter/gather arena and draw-offset contract redesign; keep contiguous copy path until upload and rendering consumers are validated. General SIMD geometry/lighting, actual RDNA2 ISA specialization, dynamic lighting mod changes and automatic hardware tuning require physical measurements. No speculative default settings or PGO. Distant Horizons project remains deferred.

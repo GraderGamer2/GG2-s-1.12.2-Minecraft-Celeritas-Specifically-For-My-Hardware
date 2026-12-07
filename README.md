@@ -84,3 +84,15 @@ Optional JVM switches, all off by default:
 - `--add-modules=jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true`: optional 256-bit distance kernel for dynamic translucency groups of at least 128 quads. The JVM must include `jdk.incubator.vector` (check with `java --list-modules`). Disabled/missing module falls back to the scalar path; never add the module flag to a stripped runtime lacking it. Actual SIMD instruction selection and performance depend on C2. No claim of measured AVX2 instructions or speedup.
 
 The kernel is compiled separately under JDK 21, packaged as a non-classpath `.bin` resource, and lazily defined only by the optional bridge. Java 25 CI tests the **packaged JAR** with the module enabled, disabled and missing from the resolved module graph. The regular Forge packaging target is unchanged. To compare scalar and vector kernel throughput on the actual machine, use a full JDK 25: `JAVA_HOME=/path/to/jdk-25 bash scripts/benchmark-vector.sh --jar /path/to/01-celeritas-forge-mc12.2-2.6.0-dev.jar`. This diagnostic measures the distance kernel, not game FPS. See [R6 audit](docs/R6-RENDERER-AUDIT.md) and [hardware validation](docs/HARDWARE-VALIDATION.md).
+
+## R7 bounded ownership and cache locality candidate
+
+R7 adds 23 guarded transformations (129 total), retaining all previous transformations and 26 dedicated JUnit methods. The terminal single-facing mesh transfer supports bounded unused allocation capacity while exposing only initialized bytes; the native pool and reclamation account for the physical size. Alternative contiguous 256-bit vector loads and shuffles avoid indexed gathers without changing distance arithmetic. The default vector gather path and scalar fallback remain intact. Region classification cache hits avoid calculating region origins; squared search distance is computed once per search, translucent dependencies reject impossible relations earlier, empty Forge conversion work is skipped, and built-in shader light decoding is simplified. All original settings are preserved.
+
+Optional JVM properties:
+
+- `-Dgg2.celeritas.transferExactMesh=true -Dgg2.celeritas.meshTransferSlackKiB=64`: allow non-exact single-facing transfers with at most 64 KiB unused capacity (0–256 KiB; default 0), at least 50% utilization. Actual capacity remains accounted for; not multi-facing zero-copy.
+- `-Dgg2.celeritas.vectorContiguousLoads=true`: select contiguous-load/shuffle mode when `vectorDistances=true` and the vector module is available. Default remains the R6 gather implementation. Both paths must pass packaged Java25 verification.
+- `-Dgg2.celeritas.stagingMiB=32`: example mapped staging ring capacity (4–64 MiB; default 16). No change to fallback or fence semantics.
+
+Use the existing benchmark script to compare both SIMD modes against scalar. See [R7 audit](docs/R7-RENDERER-AUDIT.md) and [hardware validation](docs/HARDWARE-VALIDATION.md). No measured performance claims.
