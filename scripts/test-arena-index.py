@@ -164,7 +164,14 @@ public class ArenaProbe {
     actual=source/"common/src/main/java"/base.replace(".","/")/"gl/arena"
     classes=root/"classes"
     classes.mkdir()
+    # Compile the real transfer command as well as the arena and segment.
+    # Keep the isolated source set explicit; do not substitute a fake copy command.
+    production_sources = [actual / name for name in (
+        "GlBufferArena.java", "GlBufferSegment.java", "PendingBufferCopyCommand.java")]
+    for path in production_sources:
+        if not path.is_file():
+            raise FileNotFoundError(path)
     subprocess.run(["javac","-d",str(classes),*map(str,root.rglob("*.java")),
-                    str(actual/"GlBufferArena.java"),str(actual/"GlBufferSegment.java")],check=True)
+                    *map(str,production_sources)],check=True)
     for options in [[],["-Dgg2.celeritas.indexFreeSegments=true"]]:
         subprocess.run(["java",*options,"-cp",str(classes),base+"gl.arena.ArenaProbe"],check=True)

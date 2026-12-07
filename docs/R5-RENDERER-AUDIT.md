@@ -25,3 +25,7 @@ Native mesh ownership transfer is not zero-copy in R5: ChunkBuildBuffers.createM
 ## Physical comparison
 
 Compare R4 and R5 at identical world, settings, camera route, temperature/power state and Java runtime. Default R5 first. Then independently test nativePoolMiB=8, indexFreeSegments=true and cacheIntersections=true; check frametime tail, native allocated/retained bytes, arena allocation and copy pressure, transparency correctness, shader variants, worker shutdown and world reload. Do not enable every experimental property together before isolated comparisons. Preserve Dynamic Lights and DH configuration, previous release and original JAR identity.
+
+## First CI attempt and harness correction
+
+Run 47839904169 resolved and fetched the expected source, applied all 89 transformations, and passed patch engine, default/trim mesh, native lifecycle and opt-in pool probes. The arena probe's isolated javac source list omitted the existing package-private PendingBufferCopyCommand.java class, so javac reported seven unresolved symbols. This was a test harness source-set omission, not an observed runtime failure. The corrected probe compiles all three actual upstream arena classes; neither arena mode nor any validation gate is removed. Gradle and publication were not reached in the failed run. Corrected CI is required before R5 can be published.

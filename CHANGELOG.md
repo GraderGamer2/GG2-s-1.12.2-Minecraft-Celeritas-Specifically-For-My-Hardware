@@ -57,3 +57,7 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Atomic job submission and shutdown drain close acceptance/cancellation race; preserve priority and FIFO order.
 - Cache last shader option/program lookup; clean up partial shader creation failures. Move unused atlas bounds and footprint arithmetic out of fallback shader path without moving derivatives or changing samples.
 - Extend tests to 23 dedicated JUnit methods and both pool and arena modes in isolated probes. 89 mandatory transformations, all R1–R4 retained. R4 workflow passed; R5 build pending at staging. No hardware measurements, actual zero-copy transfer or explicit AVX2 backend.
+
+### R5 test harness correction
+
+- Run 47839904169 applied all 89 patches and passed patch, mesh, native lifecycle and optional pool probes. Isolated arena javac omitted upstream PendingBufferCopyCommand.java, causing seven unresolved-symbol errors before Gradle. Include the actual third production source in the isolated probe, retaining both arena modes and every release gate. No renderer patch changes; corrected run pending.
