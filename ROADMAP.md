@@ -24,5 +24,18 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Inspect supplied Celeritas 2.6.0-dev and Dynamic Lights 1.2.11 JAR metadata, references, and relevant configuration; installed exact upstream commit remains unknown. No user files committed.
 - [x] Review meshing, scratch buffers, translucency, rebuild selection, material hashing, native arena uploads, mapped and fallback staging, vertex layouts, conservative region culling and Forge 1.12.2 meshing.
 - [x] Stage source changes with exact guarded contexts, six deterministic common tests and mandatory test execution gate. Original patches retained.
-- [ ] Verify one consolidated build, all regression gates and publication. Test on physical Radeon 680M with identical settings and compare R1/R2 and original JAR.
+- [x] Verify R2 build, regression gates and publication (47830571003), and original filename convention build (47831279451).
+- [ ] Test on physical Radeon 680M with identical settings and compare R1/R2/R3 and original JAR.
 - [ ] Further profiling: native buffer lifetime and leak tracking, packed vertex writes and JNI/Unsafe implementation, direct merge/copy bandwidth, region/arena fragmentation, staging ring wrap/full cases, adaptive scheduling and DH contention, shader draw overhead, dynamic light updates, and culling accuracy. Avoid changing ownership, GL synchronization, or graphics output without dedicated regression evidence. No PGO.
+
+## R3 consolidated renderer candidate
+
+- [x] Review native short/int stores and LWJGL2/3 abstractions, compact/quad-relative vertex encoding, normal classification, batch assembly and RadeonSI indirect draw selection, GL state tracking, light cache and shading, sprite cache, native buffer lifetime, staging ring, job metrics and scheduling.
+- [x] Stage 18 new guarded transformations, retaining all 14 prior transformations, upstream identity and original autobuild filename.
+- [x] Add paired-store packing, quad-relative shift, normal classification, all facing masks, metrics, cutoff and full-ring flush regression tests (13 total dedicated JUnit tests required).
+- [x] Provide opt-in adaptive scheduler, conservative queue cap and automatic worker cap without changing fixed-scheduling defaults.
+- [ ] Verify R3 compile, regression tests and publication; benchmark on physical target and check Dynamic Lights/DH compatibility.
+- [ ] Profile direct mesh copying and native allocation lifetime before replacing ownership/phantom reference tracking or introducing scratch trimming. Existing copy path already bulk copies; LWJGL positioned addresses have different implementation assumptions, so no raw-copy replacement without bounds/position/native tests.
+- [ ] Profile real OpenGL fence waits, mapped buffer coherency and draw-batch cache reuse; real-context integration tests required before wider changes to GPU synchronization or buffer arena fragmentation policy.
+- [ ] Profile lighting/atlas/sprite cache behavior, translucent sorting and occlusion traversal before changing invalidation, geometry or visibility semantics. Existing upstream caching, vectorization-friendly blending, compact layouts and indirect multidraw already cover many targets.
+- [ ] Inspect generated Java 25 C2 assembly and use actual throughput/frametime data before adding explicit incubator Vector API, SIMD backend or changing shader arithmetic. No PGO or quality reductions.

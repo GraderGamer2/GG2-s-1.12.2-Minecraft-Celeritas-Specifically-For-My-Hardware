@@ -23,3 +23,15 @@
 ## Drop-in packaging
 
 R2 build and publication succeeded (run 47830571003). Preserve the upstream autobuild asset naming pattern and validate mod name/version against the filename. No change to renderer patches or JAR internals. Prior releases remain available. Physical compatibility still requires gameplay testing.
+
+## R3 consolidated candidate (staged)
+
+- Combine pairs of native short vertex stores into aligned 32-bit stores with native-order packing and unaligned fallback; preserve packed formats and shader layouts.
+- Simplify quad-relative shift calculation to a single maximum translated extent; preserve rounding and precision.
+- Replace axial dot-product loop with equivalent ordered scalar comparisons, preserving finite-input handling and ties; precompute all 128 cull-run plans.
+- Skip empty sorted draw commands before offset access and native writes. Preserve nonempty order and both direct/indirect paths.
+- Reduce metric iteration boxing, repeated alpha cutoff enum array allocation and redundant handle reads.
+- Skip zero-length mapped transfers and correct full-ring flush range selection without changing fences/copy ordering.
+- Expose opt-in adaptive queue and automatic worker caps; defaults remain upstream fixed scheduling and automatic worker policy.
+- Add seven regression methods; 13 dedicated tests now mandatory. All R1/R2 changes, hourly patching, source checksums and drop-in naming retained.
+- R2 and naming build passed. R3 compilation and physical tests pending at staging. No measured FPS claim.

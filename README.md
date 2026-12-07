@@ -36,3 +36,15 @@ The original two optimizations remain mandatory. R2 adds allocation-free materia
 ## Drop-in naming
 
 Future releases use the autobuild convention `01-` plus the original Gradle production JAR filename (currently `01-celeritas-forge-mc12.2-2.6.0-dev.jar`). The mod ID, display name, version, packages, loader metadata and existing config remain upstream-defined; no metadata rewrite is performed. Packaging verifies the name/version match. Previous releases with `GG2-Celeritas-1.12.2.jar` can be renamed locally without changing bytes. Release titles and reports identify the unofficial modified build, with source and attribution retained. Never install both copies.
+
+## R3 consolidated renderer candidate
+
+R3 retains all 14 previous transformations and adds 18 guarded transformations (32 total), covering paired native vertex stores with byte-order/alignment preservation, quad-relative extent selection, normal classification, precomputed cull-run plans, sorted empty draw avoidance, primitive metrics traversal, cached alpha cutoff values, GL buffer state deletion, and mapped staging full-ring flush handling. Optional bounded adaptive scheduling and automatic worker caps are available; defaults preserve fixed scheduling and the original worker selection. Thirteen dedicated JUnit tests are required, together with upstream tests and the mesh boundary probe. These are correctness candidates, not measured FPS improvements.
+
+Optional JVM system properties (not needed for the default build):
+
+- `-Dgg2.celeritas.adaptiveScheduling=true`: enable upstream adaptive controller with bounded queue depth.
+- `-Dgg2.celeritas.maxQueuedPerWorker=8`: cap adaptive queue target per worker (2–64, default 8); ignored by fixed controller.
+- `-Dgg2.celeritas.maxAutomaticWorkers=4`: example automatic thread cap (1–10, default 10); explicit thread configuration is untouched. Choose only after measuring with DH and the integrated server.
+
+See [R3 audit](docs/R3-RENDERER-AUDIT.md) for invariants, validation scope and remaining hardware-dependent work.

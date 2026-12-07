@@ -325,4 +325,34 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void mappedFlushCoversEveryWrittenByteIncludingFullRing() throws Exception {
+        Class<?> commandType = org.embeddedt.embeddium.impl.gl.device.CommandList.class;
+        Class<?> mappingType = org.embeddedt.embeddium.impl.gl.buffer.GlBufferMapping.class;
+        var flush = MappedStagingBuffer.class.getDeclaredMethod("flushPendingRanges",
+                commandType, mappingType, int.class, int.class, int.class);
+        flush.setAccessible(true);
+        int capacity = 64;
+        int[] coverage = new int[capacity];
+        var commands = java.lang.reflect.Proxy.newProxyInstance(commandType.getClassLoader(),
+                new Class<?>[]{commandType}, (proxy, method, args) -> {
+                    assertEquals("flushMappedRange", method.getName());
+                    int start = (int) args[1], size = (int) args[2];
+                    assertTrue(start >= 0 && size > 0 && start + size <= capacity);
+                    for (int j = start; j < start + size; j++) coverage[j]++;
+                    return null;
+                });
+        for (int start = 0; start <= capacity; start++) {
+            for (int length = 1; length <= capacity; length++) {
+                Arrays.fill(coverage, 0);
+                int pos = start + length;
+                if (pos > capacity) pos -= capacity;
+                flush.invoke(null, commands, null, start, pos, capacity);
+                int[] expected = new int[capacity];
+                for (int j = 0; j < length; j++) expected[(start + j) % capacity]++;
+                assertArrayEquals(expected, coverage, "start=" + start + " length=" + length);
+            }
+        }
+    }
 }

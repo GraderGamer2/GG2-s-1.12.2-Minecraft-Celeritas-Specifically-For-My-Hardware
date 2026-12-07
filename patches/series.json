@@ -163,6 +163,36 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
       "before": "        int desiredThreads = Math.max(getMaxThreadCount() / 3, getMaxThreadCount() - 6);\n        if (desiredThreads < 1) {\n            return 1;\n        } else if (desiredThreads > 10) {\n            return 10;\n        } else {\n            return desiredThreads;\n        }",
       "after": "        int maxThreads = getMaxThreadCount();\n        int desiredThreads = Math.max(maxThreads / 3, maxThreads - 6);\n        // Only affects automatic selection, never explicit user thread settings.\n        int cap = Math.max(1, Math.min(10, Integer.getInteger(\"gg2.celeritas.maxAutomaticWorkers\", 10)));\n        return Math.max(1, Math.min(cap, desiredThreads));"
+    },
+    {
+      "id": "mapped-skip-empty-transfer",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "        int length = data.remaining();\n\n        if (length > this.remaining) {",
+      "after": "        int length = data.remaining();\n\n        // GG2: empty transfers must not produce commands or flush ranges.\n        if (length == 0) {\n            return;\n        }\n\n        if (length > this.remaining) {"
+    },
+    {
+      "id": "mapped-skip-empty-wrap-prefix",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "            this.addTransfer(data.slice(0, remaining), dst, this.pos, writeOffset);\n            this.addTransfer(data.slice(remaining, split), dst, 0, writeOffset + remaining);",
+      "after": "            if (remaining != 0) {\n                this.addTransfer(data.slice(0, remaining), dst, this.pos, writeOffset);\n            }\n            this.addTransfer(data.slice(remaining, split), dst, 0, writeOffset + remaining);"
+    },
+    {
+      "id": "mapped-full-ring-flush",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "        if (this.pos < this.start) {\n            commandList.flushMappedRange(this.mappedBuffer.map, this.start, this.capacity - this.start);\n            commandList.flushMappedRange(this.mappedBuffer.map, 0, this.pos);\n        } else {\n            commandList.flushMappedRange(this.mappedBuffer.map, this.start, this.pos - this.start);\n        }",
+      "after": "        flushPendingRanges(commandList, this.mappedBuffer.map, this.start, this.pos, this.capacity);"
+    },
+    {
+      "id": "mapped-flush-range-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "    // GG2: compact the exclusively owned queue in place; no replacement list",
+      "after": "    // Only called for a nonempty queue of positive-length transfers.\n    // Equal endpoints mean a full ring, not an empty one.\n    private static void flushPendingRanges(CommandList commands, GlBufferMapping map,\n                                           int start, int pos, int capacity) {\n        if (pos <= start) {\n            if (start < capacity) {\n                commands.flushMappedRange(map, start, capacity - start);\n            }\n            if (pos > 0) {\n                commands.flushMappedRange(map, 0, pos);\n            }\n        } else {\n            commands.flushMappedRange(map, start, pos - start);\n        }\n    }\n\n    // GG2: compact the exclusively owned queue in place; no replacement list"
+    },
+    {
+      "id": "sorted-empty-draw-skip",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
+      "before": "                // Unconditionally append; it skips empty commands automatically.\n                batch.appendDrawCommand(\n                        SectionRenderDataUnsafe.Strategy.FULL.getVertexOffset(pMeshData, facing),\n                        SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType),\n                        SectionRenderDataUnsafe.Strategy.FULL.getIndexOffset(pMeshData, facing));",
+      "after": "                int count = SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType);\n                // GG2: sorted passes normally use only UNASSIGNED. Avoid\n                // fetching offsets and writing native commands for empty faces.\n                if (count != 0) {\n                    batch.appendDrawCommand(\n                            SectionRenderDataUnsafe.Strategy.FULL.getVertexOffset(pMeshData, facing),\n                            count,\n                            SectionRenderDataUnsafe.Strategy.FULL.getIndexOffset(pMeshData, facing));\n                }"
     }
   ]
 }
