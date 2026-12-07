@@ -793,6 +793,36 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
       "before": "                mergedBuffer = builder.getVertexBuffer(facing).takeAllocation(bytes, MAX_TRANSFER_SLACK);\n            }\n            if (mergedBuffer == null) {",
       "after": "                mergedBuffer = builder.getVertexBuffer(facing).takeAllocation(bytes, MAX_TRANSFER_SLACK);\n            } else if (transfer && MERGE_INTO_SCRATCH && vertexRanges.size() > 1) {\n                ModelQuadFacing first = null;\n                for (ModelQuadFacing facing : facingsToUpload) {\n                    if (vertexRanges.containsKey(facing)) {\n                        first = facing;\n                        break;\n                    }\n                }\n                final ModelQuadFacing prefixFacing = first;\n                mergedBuffer = builder.getVertexBuffer(prefixFacing).takeMergedAllocation(bytes, MAX_TRANSFER_SLACK, tail -> {\n                    for (ModelQuadFacing facing : facingsToUpload) {\n                        if (facing != prefixFacing && vertexRanges.containsKey(facing)) {\n                            tail.put(builder.getVertexBuffer(facing).slice());\n                        }\n                    }\n                });\n            }\n            if (mergedBuffer == null) {"
+    },
+    {
+      "id": "arena-plan-before-commit",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        this.transferSegments(commandList, pendingCopies, newCapacity);\n\n        if (tail == 0) {",
+      "after": "        GlBufferSegment freeHead = tail == 0 ? null : new GlBufferSegment(this, 0, tail);\n        if (freeHead != null) freeHead.setFree(true);\n        this.transferSegments(commandList, pendingCopies, newCapacity);\n        relinkSegments(usedSegments, tail);\n\n        if (tail == 0) {"
+    },
+    {
+      "id": "arena-reuse-prepared-head",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "            this.head = new GlBufferSegment(this, 0, tail);\n            this.head.setFree(true);",
+      "after": "            this.head = freeHead;"
+    },
+    {
+      "id": "arena-pure-copy-plan",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "            s.setOffset(writeOffset);\n\n            if (i + 1 < usedSegments.size()) {\n                s.setNext(usedSegments.get(i + 1));\n            } else {\n                s.setNext(null);\n            }\n\n            if (i - 1 < 0) {\n                s.setPrev(null);\n            } else {\n                s.setPrev(usedSegments.get(i - 1));\n            }\n\n            writeOffset += s.getLength();",
+      "after": "            // Plan only; mutate segment metadata after successful GPU copy submission.\n            writeOffset += s.getLength();"
+    },
+    {
+      "id": "arena-relink-after-copy",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "    private void transferSegments(CommandList commandList, Collection<PendingBufferCopyCommand> list, int capacity) {",
+      "after": "    private static void relinkSegments(List<GlBufferSegment> segments, int offset) {\n        for (int i = 0; i < segments.size(); i++) {\n            GlBufferSegment segment = segments.get(i);\n            segment.setOffset(offset);\n            segment.setPrev(i == 0 ? null : segments.get(i - 1));\n            segment.setNext(i + 1 == segments.size() ? null : segments.get(i + 1));\n            offset += segment.getLength();\n        }\n    }\n\n    private void transferSegments(CommandList commandList, Collection<PendingBufferCopyCommand> list, int capacity) {"
+    },
+    {
+      "id": "arena-release-failed-destination",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        commandList.allocateStorage(dstBufferObj, (long)capacity * this.stride, BUFFER_USAGE);\n\n        for (PendingBufferCopyCommand cmd : list) {\n            commandList.copyBufferSubData(srcBufferObj, dstBufferObj,\n                    (long)cmd.readOffset * this.stride,\n                    (long)cmd.writeOffset * this.stride,\n                    (long)cmd.length * this.stride);\n        }\n\n        commandList.deleteBuffer(srcBufferObj);",
+      "after": "        try {\n            commandList.allocateStorage(dstBufferObj, (long)capacity * this.stride, BUFFER_USAGE);\n            for (PendingBufferCopyCommand cmd : list) {\n                commandList.copyBufferSubData(srcBufferObj, dstBufferObj,\n                        (long)cmd.readOffset * this.stride,\n                        (long)cmd.writeOffset * this.stride,\n                        (long)cmd.length * this.stride);\n            }\n        } catch (RuntimeException | Error failure) {\n            try {\n                commandList.deleteBuffer(dstBufferObj);\n            } catch (RuntimeException | Error cleanup) {\n                failure.addSuppressed(cleanup);\n            }\n            throw failure;\n        }\n\n        commandList.deleteBuffer(srcBufferObj);"
     }
   ]
 }
