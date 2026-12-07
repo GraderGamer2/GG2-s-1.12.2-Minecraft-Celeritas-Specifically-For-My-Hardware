@@ -85,5 +85,23 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Add alternative contiguous vector loads/shuffles with packaged Java25 equivalence checks for both modes, and benchmark both against scalar.
 - [x] Add cached region-origin and squared-distance fast paths, translucent early rejection and current-quad hoisting, empty Forge conversion and ordinal reuse, packed-light shader decoding, bounded optional staging ring capacity.
 - [x] Add native prefix adoption, pool reuse and simulated leak reclamation, scratch detachment/slack/utilization checks, 200,000 visibility predicate comparisons; 26 dedicated JUnit methods total, all existing gates retained.
-- [ ] Verify R7 CI and release; physical game validation of default and each opt-in path.
+- [x] Verify R7 CI and release (47858690624).
+- [ ] Physical game validation of default and each opt-in path.
 - [ ] Multi-facing zero-copy needs a scatter/gather arena and draw-offset contract redesign; keep contiguous copy path until upload and rendering consumers are validated. General SIMD geometry/lighting, actual RDNA2 ISA specialization, dynamic lighting mod changes and automatic hardware tuning require physical measurements. No speculative default settings or PGO. Distant Horizons project remains deferred.
+
+## R8 multi-facing mesh reuse and arena robustness candidate
+
+- [x] Implement optional terminal first-facing prefix reuse, append remaining facings only when total fits, maintain physical memory accounting, facing order and contiguous layout; default and public repeatable-copy API unchanged.
+- [x] Prepare relocation plan before mutating live segment metadata; clean up failed destination on allocation/copy submission exception, preserving original arena state in those failure paths.
+- [x] Add optional fallback CPU scratch trimming after 120 idle flips and forward mapped flip to fallback; no pending-data release or fence changes.
+- [x] Delay secondary translucent projection and optimize one-element rebuild candidate selection, preserve equivalence and unread array tail.
+- [x] Add mesh append success/failure checks, simulated arena allocation/copy failure injection in both modes, fallback idle-retention probe and one dedicated selection test (27 total, 144 transformations).
+- [ ] Verify R8 CI/release; physical game and real GL/native validation. Use R7 as rollback.
+- [ ] Measure R3–R8 independent options, kernel throughput/assembly, actual frame times, GPU stalls and allocator tradeoffs before choosing defaults. Broader SIMD, full multi-facing scatter/gather and RDNA2 shader specialization need target evidence; no arbitrary quality reductions or PGO.
+
+## Explicitly deferred companion projects
+
+- [ ] Celeritas Dynamic Lights 1.12.2: optimize separately later, after core Celeritas work; preserve existing add-on compatibility. Do not modify it during R8 or subsequent core-only revisions unless the owner directs otherwise.
+- [ ] Distant Horizons 1.12.2: separate future project; keep current configuration and compatibility, no changes without owner direction.
+
+Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.

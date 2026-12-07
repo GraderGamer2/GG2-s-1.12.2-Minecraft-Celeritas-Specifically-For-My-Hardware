@@ -24,3 +24,9 @@ The tool checks scalar equivalence and reports median kernel ns/quad for several
 - Compare `-Dgg2.celeritas.vectorContiguousLoads=true` with the default gather mode while vectorDistances is enabled. The benchmark script reports both modes separately, each against scalar, on the same JDK.
 - Compare mapped staging capacity 8, 16, 32 and 64 MiB via `-Dgg2.celeritas.stagingMiB=N`; use the default 16 MiB baseline. Larger buffers trade memory for potential upload headroom, not guaranteed lower stalls.
 - Compare optional pool, arena and worker switches individually using previous instructions. Do not automatically choose defaults from kernel-only benchmarks. Physical game measurements are necessary.
+
+## R8 additional single-variable cases
+
+- With transferExactMesh enabled, compare mergeIntoScratch=false vs true and the same meshTransferSlackKiB setting. Verify multiple facings, upload correctness, native memory and chunk rebuild throughput; first facing copy is skipped only for eligible allocations.
+- Compare fallbackRetainMiB=0 vs 1 during a burst of uploads followed by idle flips, then another burst. This affects fallback CPU scratch only and can trade repeated allocations for lower retained memory. Verify pending transfers are never lost.
+- Test arena relocation and world reload on real hardware; injected command exceptions are not real-driver validation. Preserve original settings until independent measurements justify a change.

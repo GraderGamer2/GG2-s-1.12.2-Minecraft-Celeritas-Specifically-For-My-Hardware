@@ -96,3 +96,14 @@ Optional JVM properties:
 - `-Dgg2.celeritas.stagingMiB=32`: example mapped staging ring capacity (4–64 MiB; default 16). No change to fallback or fence semantics.
 
 Use the existing benchmark script to compare both SIMD modes against scalar. See [R7 audit](docs/R7-RENDERER-AUDIT.md) and [hardware validation](docs/HARDWARE-VALIDATION.md). No measured performance claims.
+
+## R8 multi-facing mesh reuse and arena robustness candidate
+
+R8 retains 129 previous transformations and adds 15 guarded transformations (144 total). Eligible terminal multi-facing meshes can reuse the first facing's allocation and append remaining facings into spare capacity; the first facing is not copied, and the GPU still receives the original contiguous layout. Other meshes use the existing copy path. Arena relocation prepares copy commands before changing live segment metadata and deletes the new destination if allocation/copy submission throws. Optional fallback staging retention frees oversized idle CPU scratch after 120 idle flips. Additional translucency rejection and single-candidate selection fast paths preserve ordering.
+
+Optional JVM properties, disabled by default:
+
+- `-Dgg2.celeritas.transferExactMesh=true -Dgg2.celeritas.mergeIntoScratch=true`: reuse the first facing of eligible terminal meshes. `meshTransferSlackKiB` retains its existing bound; other facings are still copied. No universal zero-copy claim.
+- `-Dgg2.celeritas.fallbackRetainMiB=1`: release fallback CPU scratch larger than 1 MiB after 120 idle flips with no pending data. Range 0–16 MiB; 0 disables trimming. Does not change mapped GPU memory or fences.
+
+27 dedicated JUnit methods and existing probes remain mandatory, including the new fallback-retention probe and arena relocation failure tests. See [R8 audit](docs/R8-RENDERER-AUDIT.md), [hardware validation](docs/HARDWARE-VALIDATION.md), and [development handoff](docs/DEVELOPMENT-HANDOFF.md). Dynamic Lights and Distant Horizons optimization projects are explicitly deferred. No measured FPS claim.

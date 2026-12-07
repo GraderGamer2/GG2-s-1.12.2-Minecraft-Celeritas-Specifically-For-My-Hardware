@@ -77,3 +77,11 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Avoid redundant region origin calculation on cache hits and repeated search-distance squaring; hoist current quad and reject impossible translucency relations earlier.
 - Skip empty Forge conversion, reuse layer ordinal, simplify packed light extraction in built-in vertex shaders. Optional bounded mapped staging ring capacity.
 - Add 200,000 visibility predicate comparisons and native/scratch prefix lifecycle tests; 129 transformations, 26 dedicated JUnit tests. R6 passed (47855815225); R7 CI pending. No physical performance claims.
+
+## R8 multi-facing mesh reuse and arena robustness candidate (staged)
+
+- Optional first-facing scratch reuse for eligible terminal multi-facing meshes, append remaining facings without copying the existing prefix. Contiguous upload layout unchanged.
+- Prepare arena relocation plan before metadata mutation; delete failed destination after allocation/copy submission exception, retain original live offsets/index.
+- Optional idle fallback CPU scratch release and mapped-to-fallback flip forwarding; preserve GPU fences and defaults.
+- Delay secondary projection for rejected translucent relations; linear minimum fast path for one requested rebuild candidate.
+- 15 new guarded transformations (144 total), 27 dedicated JUnit methods; new mesh/arena failure checks and fallback retention probe. R7 successful (47858690624). R8 compilation and tests pending. Dynamic Lights and DH deferred.
