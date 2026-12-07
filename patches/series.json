@@ -775,6 +775,24 @@
       "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/vanilla_like.glsl",
       "before": "    return ivec2((uvec2((light_coord >> 16) & 0xFFFFu) >> uvec2(0, 8)) & uvec2(0xFFu));",
       "after": "    return ivec2((uvec2(light_coord) >> uvec2(16u, 24u)) & uvec2(0xFFu));"
+    },
+    {
+      "id": "mesh-multiface-reuse",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "    public int count() {\n        return this.count;\n    }",
+      "after": "    // Terminal-only: append other facings into unused capacity before transferring ownership.\n    public org.embeddedt.embeddium.impl.common.util.NativeBuffer takeMergedAllocation(\n            int totalBytes, int maxSlackBytes, java.util.function.Consumer<ByteBuffer> append) {\n        int prefix = this.byteSize();\n        if (this.buffer == null || prefix <= 0 || totalBytes <= prefix || totalBytes > this.capacity\n                || this.capacity - totalBytes > maxSlackBytes || (long) totalBytes * 2 < this.capacity\n                || this.buffer.position() != 0 || this.buffer.capacity() != this.capacity) {\n            return null;\n        }\n        ByteBuffer tail = this.buffer.duplicate();\n        tail.limit(totalBytes).position(prefix);\n        append.accept(tail);\n        if (tail.position() != totalBytes) {\n            throw new IllegalStateException(\"Incomplete terminal mesh assembly\");\n        }\n        var owner = org.embeddedt.embeddium.impl.common.util.NativeBuffer.adoptAllocation(\n                LWJGL.memAddress(this.buffer, 0), totalBytes, this.capacity);\n        this.buffer = null;\n        this.capacity = 0;\n        this.count = 0;\n        this.lowUsageSections = 0;\n        return owner;\n    }\n\n    public int count() {\n        return this.count;\n    }"
+    },
+    {
+      "id": "mesh-multiface-option",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "    private static final int MAX_TRANSFER_SLACK = Math.max(0, Math.min(256,\n            Integer.getInteger(\"gg2.celeritas.meshTransferSlackKiB\", 0))) * 1024;",
+      "after": "    private static final int MAX_TRANSFER_SLACK = Math.max(0, Math.min(256,\n            Integer.getInteger(\"gg2.celeritas.meshTransferSlackKiB\", 0))) * 1024;\n    private static final boolean MERGE_INTO_SCRATCH = Boolean.getBoolean(\"gg2.celeritas.mergeIntoScratch\");"
+    },
+    {
+      "id": "mesh-multiface-finalizer",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/ChunkBuildBuffers.java",
+      "before": "                mergedBuffer = builder.getVertexBuffer(facing).takeAllocation(bytes, MAX_TRANSFER_SLACK);\n            }\n            if (mergedBuffer == null) {",
+      "after": "                mergedBuffer = builder.getVertexBuffer(facing).takeAllocation(bytes, MAX_TRANSFER_SLACK);\n            } else if (transfer && MERGE_INTO_SCRATCH && vertexRanges.size() > 1) {\n                ModelQuadFacing first = null;\n                for (ModelQuadFacing facing : facingsToUpload) {\n                    if (vertexRanges.containsKey(facing)) {\n                        first = facing;\n                        break;\n                    }\n                }\n                final ModelQuadFacing prefixFacing = first;\n                mergedBuffer = builder.getVertexBuffer(prefixFacing).takeMergedAllocation(bytes, MAX_TRANSFER_SLACK, tail -> {\n                    for (ModelQuadFacing facing : facingsToUpload) {\n                        if (facing != prefixFacing && vertexRanges.containsKey(facing)) {\n                            tail.put(builder.getVertexBuffer(facing).slice());\n                        }\n                    }\n                });\n            }\n            if (mergedBuffer == null) {"
     }
   ]
 }
