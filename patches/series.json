@@ -865,6 +865,96 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/VisibleChunkCollector.java",
       "before": "        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        // GG2: candidates are discarded after this method.",
       "after": "        if (k == 1) {\n            long min = keys[0];\n            for (int i = 1; i < count; i++) min = Math.min(min, keys[i]);\n            keys[0] = min;\n            return;\n        }\n        var comparator = LongComparators.OPPOSITE_COMPARATOR;\n\n        // GG2: candidates are discarded after this method."
+    },
+    {
+      "id": "color-rgb-packed-multiply",
+      "path": "common/src/main/java/org/embeddedt/embeddium/api/util/ColorMixer.java",
+      "before": "        b &= 0xFF; // Mask the component for safety\n        // Take each 8-bit component pair, multiply them together to create intermediate 16-bit integers,\n        // and then shift the high half of each 16-bit integer into 8-bit integers.\n        int c0 = ((((a >>  0) & 0xFF) * b) + 0xFF) >> 8;\n        int c1 = ((((a >>  8) & 0xFF) * b) + 0xFF) >> 8;\n        int c2 = ((((a >> 16) & 0xFF) * b) + 0xFF) >> 8;\n        int c3 = (a >> 24) & 0xFF;\n\n        // Pack the components\n        return (c0 <<  0) | (c1 <<  8) | (c2 << 16) | (c3 << 24);",
+      "after": "        b &= 0xFF;\n        // Two independent 16-bit lanes: 255*255+255 fits without carry.\n        int rb = (((a & CHANNEL_MASK) * b + 0x00FF00FF) >>> 8) & CHANNEL_MASK;\n        int green = ((((a >>> 8) & 0xFF) * b + 0xFF) >>> 8) << 8;\n        return (a & 0xFF000000) | rb | green;"
+    },
+    {
+      "id": "ao-weights-pos-x",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            final float u = z;\n            final float v = 1.0f - y;\n\n            out[0] = v * u;\n            out[1] = v * (1.0f - u);\n            out[2] = (1.0f - v) * (1.0f - u);\n            out[3] = (1.0f - v) * u;",
+      "after": "            final float u = z;\n            final float v = 1.0f - y;\n\n            weightsVU(u, v, out);"
+    },
+    {
+      "id": "ao-weights-pos-y",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            final float u = z;\n            final float v = x;\n\n            out[0] = v * u;\n            out[1] = v * (1.0f - u);\n            out[2] = (1.0f - v) * (1.0f - u);\n            out[3] = (1.0f - v) * u;",
+      "after": "            final float u = z;\n            final float v = x;\n\n            weightsVU(u, v, out);"
+    },
+    {
+      "id": "ao-weights-neg-x",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            final float u = z;\n            final float v = y;\n\n            out[0] = v * u;\n            out[1] = v * (1.0f - u);\n            out[2] = (1.0f - v) * (1.0f - u);\n            out[3] = (1.0f - v) * u;",
+      "after": "            final float u = z;\n            final float v = y;\n\n            weightsVU(u, v, out);"
+    },
+    {
+      "id": "ao-weights-neg-y",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            final float u = z;\n            final float v = 1.0f - x;\n\n            out[0] = v * u;\n            out[1] = v * (1.0f - u);\n            out[2] = (1.0f - v) * (1.0f - u);\n            out[3] = (1.0f - v) * u;",
+      "after": "            final float u = z;\n            final float v = 1.0f - x;\n\n            weightsVU(u, v, out);"
+    },
+    {
+      "id": "ao-weights-neg-z",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            final float u = 1.0f - x;\n            final float v = y;\n\n            out[0] = v * u;\n            out[1] = v * (1.0f - u);\n            out[2] = (1.0f - v) * (1.0f - u);\n            out[3] = (1.0f - v) * u;",
+      "after": "            final float u = 1.0f - x;\n            final float v = y;\n\n            weightsVU(u, v, out);"
+    },
+    {
+      "id": "ao-weights-pos-z",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "            out[0] = u * v;\n            out[1] = (1.0f - u) * v;\n            out[2] = (1.0f - u) * (1.0f - v);\n            out[3] = u * (1.0f - v);",
+      "after": "            float iu = 1.0f - u, iv = 1.0f - v;\n            out[0] = u * v;\n            out[1] = iu * v;\n            out[2] = iu * iv;\n            out[3] = u * iv;"
+    },
+    {
+      "id": "ao-weights-shared",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/AoNeighborInfo.java",
+      "before": "    private static final AoNeighborInfo[] VALUES = AoNeighborInfo.values();",
+      "after": "    private static void weightsVU(float u, float v, float[] out) {\n        float iu = 1.0f - u, iv = 1.0f - v;\n        out[0] = v * u;\n        out[1] = v * iu;\n        out[2] = iv * iu;\n        out[3] = iv * u;\n    }\n\n    private static final AoNeighborInfo[] VALUES = AoNeighborInfo.values();"
+    },
+    {
+      "id": "ao-active-face-mask",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/SmoothLightPipeline.java",
+      "before": "    private long cachedPos = Long.MIN_VALUE;",
+      "after": "    private long cachedPos = Long.MIN_VALUE;\n    private int activeFaces;"
+    },
+    {
+      "id": "ao-active-face-record",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/SmoothLightPipeline.java",
+      "before": "        AoFaceData data = this.cachedFaceData[offset ? face.ordinal() : face.ordinal() + 6];\n\n        if (!data.hasLightData()) {\n            data.initLightData(this.lightCache, x, y, z, face, offset);\n        }",
+      "after": "        int index = offset ? face.ordinal() : face.ordinal() + 6;\n        AoFaceData data = this.cachedFaceData[index];\n\n        if (!data.hasLightData()) {\n            data.initLightData(this.lightCache, x, y, z, face, offset);\n            this.activeFaces |= 1 << index;\n        }"
+    },
+    {
+      "id": "ao-reset-only-used-faces",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/model/light/smooth/SmoothLightPipeline.java",
+      "before": "            for (AoFaceData data : this.cachedFaceData) {\n                data.reset();\n            }\n\n            this.cachedPos = key;",
+      "after": "            // Worker-local cache: only faces initialized at the old position\n            // can carry flags. Preserve lazy initialization and reset ordering.\n            int remaining = this.activeFaces;\n            while (remaining != 0) {\n                int index = Integer.numberOfTrailingZeros(remaining);\n                this.cachedFaceData[index].reset();\n                remaining &= remaining - 1;\n            }\n            this.activeFaces = 0;\n            this.cachedPos = key;"
+    },
+    {
+      "id": "render-list-lazy-rare-fields",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/ChunkRenderList.java",
+      "before": "    private final byte[] sectionsWithEntities = new byte[RenderRegion.REGION_SIZE];\n    private int sectionsWithEntitiesCount = 0;\n\n    private final byte[] sectionsNeedingDynamicSort = new byte[RenderRegion.REGION_SIZE];",
+      "after": "    private byte[] sectionsWithEntities;\n    private int sectionsWithEntitiesCount = 0;\n\n    private byte[] sectionsNeedingDynamicSort;"
+    },
+    {
+      "id": "render-list-lazy-rare-add",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/lists/ChunkRenderList.java",
+      "before": "        this.sectionsWithEntities[this.sectionsWithEntitiesCount] = (byte) index;\n        this.sectionsWithEntitiesCount += (flags >>> RenderVisualsService.HAS_BLOCK_ENTITIES) & 1;\n\n        this.sectionsNeedingDynamicSort[this.sectionsNeedingDynamicSortCount] = (byte) index;\n        this.sectionsNeedingDynamicSortCount += (flags >>> RenderVisualsService.NEEDS_DYNAMIC_SORT) & 1;",
+      "after": "        if (((flags >>> RenderVisualsService.HAS_BLOCK_ENTITIES) & 1) != 0) {\n            if (this.sectionsWithEntities == null) this.sectionsWithEntities = new byte[RenderRegion.REGION_SIZE];\n            this.sectionsWithEntities[this.sectionsWithEntitiesCount++] = (byte) index;\n        }\n\n        if (((flags >>> RenderVisualsService.NEEDS_DYNAMIC_SORT) & 1) != 0) {\n            if (this.sectionsNeedingDynamicSort == null) this.sectionsNeedingDynamicSort = new byte[RenderRegion.REGION_SIZE];\n            this.sectionsNeedingDynamicSort[this.sectionsNeedingDynamicSortCount++] = (byte) index;\n        }"
+    },
+    {
+      "id": "packed-light-encode-CompactChunkVertex",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/CompactChunkVertex.java",
+      "before": "        int block = light & 0xFF;\n        int sky = (light >> 16) & 0xFF;\n        return ((block << 0) | (sky << 8));",
+      "after": "        // Keep block byte and shift sky byte directly into its packed lane.\n        return (light & 0xFF) | ((light >>> 8) & 0xFF00);"
+    },
+    {
+      "id": "packed-light-encode-VanillaLikeChunkVertex",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/VanillaLikeChunkVertex.java",
+      "before": "        int block = light & 0xFF;\n        int sky = (light >> 16) & 0xFF;\n        return ((block << 0) | (sky << 8));",
+      "after": "        // Keep block byte and shift sky byte directly into its packed lane.\n        return (light & 0xFF) | ((light >>> 8) & 0xFF00);"
     }
   ]
 }
