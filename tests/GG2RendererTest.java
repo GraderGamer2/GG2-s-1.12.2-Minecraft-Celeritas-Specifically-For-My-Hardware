@@ -355,4 +355,193 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void allColorFactorsAndPackedLanesMatchOriginal() {
+        var quad = ChunkVertexEncoder.Vertex.uninitializedQuad();
+        for (int factor = -510; factor <= 510; factor++) {
+            int positive = Math.max(0, factor), negative = Math.max(0, -factor);
+            for (int channel = 0; channel < 4; channel++) {
+                int shift = channel * 8;
+                quad[3].color = Math.min(255, positive) << shift;
+                quad[1].color = Math.max(0, positive - 255) << shift;
+                quad[0].color = Math.min(255, negative) << shift;
+                quad[2].color = Math.max(0, negative - 255) << shift;
+                assertEquals(originalCorrection(quad), RdhFactor.encode(quad));
+            }
+        }
+    }
+
+    @Test
+    void partitionUpperBoundMatchesLinearSearch() throws Exception {
+        var method = org.embeddedt.embeddium.impl.render.chunk.sorting.PartitionTree.class
+                .getDeclaredMethod("upperBound", float[].class, float.class);
+        method.setAccessible(true);
+        Random rng = new Random(7735);
+        for (int trial = 0; trial < 20000; trial++) {
+            float[] planes = new float[rng.nextInt(512)];
+            for (int i = 0; i < planes.length; i++) {
+                planes[i] = trial % 2 == 0 ? rng.nextInt(65) - 32 : rng.nextFloat() * 64 - 32;
+            }
+            Arrays.sort(planes);
+            float threshold = switch (trial % 8) {
+                case 0 -> Float.NaN;
+                case 1 -> Float.NEGATIVE_INFINITY;
+                case 2 -> Float.POSITIVE_INFINITY;
+                case 3 -> -0.0f;
+                case 4 -> planes.length == 0 ? 0 : planes[rng.nextInt(planes.length)];
+                default -> rng.nextFloat() * 70 - 35;
+            };
+            int expected = 0;
+            while (expected < planes.length && planes[expected] <= threshold) expected++;
+            assertEquals(expected, method.invoke(null, planes, threshold));
+        }
+    }
+
+    @Test
+    void visibilityMaskLookupMatchesOriginal() throws Exception {
+        var method = org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding.class
+                .getDeclaredMethod("createMask", int.class);
+        method.setAccessible(true);
+        Random rng = new Random(680);
+        for (int i = 0; i < 10064; i++) {
+            int incoming = i < 64 ? i : rng.nextInt();
+            long expanded = 0b0000001_0000001_0000001_0000001_0000001_0000001L
+                    * Integer.toUnsignedLong(incoming);
+            long expected = (expanded & 0b00000001_00000001_00000001_00000001_00000001_00000001L) * 0xFF;
+            assertEquals(expected, method.invoke(null, incoming));
+        }
+    }
+
+    @Test
+    void arenaCompactionPolicyPreservesDefaultAndBounds() throws Exception {
+        var method = org.embeddedt.embeddium.impl.gl.arena.GlBufferArena.class
+                .getDeclaredMethod("shouldCompact", long.class, int.class, boolean.class);
+        method.setAccessible(true);
+        for (int cap = 0; cap <= 512; cap++) {
+            for (long required = 0; required <= cap + 2; required++) {
+                assertEquals(required * 2 <= cap, method.invoke(null, required, cap, false));
+                assertEquals(required <= cap, method.invoke(null, required, cap, true));
+            }
+        }
+        assertEquals(false, method.invoke(null, (long)Integer.MAX_VALUE + 1, Integer.MAX_VALUE, true));
+    }
+
+    @Test
+    void adaptiveGrowthIsBoundedAndShrinksImmediately() throws Exception {
+        var method = org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkBuilder.class
+                .getDeclaredMethod("limitTargetGrowth", int.class, int.class, int.class, int.class);
+        method.setAccessible(true);
+        for (int workers = 1; workers <= 16; workers++) {
+            int floor = workers * 2, cap = workers * 8;
+            int previous = floor;
+            while (previous < cap) {
+                int actual = (int)method.invoke(null, previous, cap, floor, workers);
+                assertTrue(actual > previous && actual <= previous + workers && actual <= cap);
+                previous = actual;
+            }
+            assertEquals(floor, method.invoke(null, cap, floor, floor, workers));
+        }
+    }
+
+    private static byte[] referenceAtlas(int cellsX, int cellsY, int mip, int[] rects) {
+        int mask = (1 << mip) - 1;
+        int[] owners = new int[cellsX * cellsY];
+        Arrays.fill(owners, -1);
+        boolean[] fallback = new boolean[owners.length];
+        for (int sprite = 0; sprite < rects.length / 4; sprite++) {
+            int x=rects[sprite*4], y=rects[sprite*4+1], w=rects[sprite*4+2], h=rects[sprite*4+3];
+            if(w<=0 || h<=0) continue;
+            boolean aligned=(x&mask)==0 && (y&mask)==0;
+            boolean partialX=((x+w)&mask)!=0, partialY=((y+h)&mask)!=0;
+            int x0=Math.max(0,x>>mip), y0=Math.max(0,y>>mip);
+            int x1=Math.min(cellsX,(x+w+mask)>>mip), y1=Math.min(cellsY,(y+h+mask)>>mip);
+            for(int cy=y0;cy<y1;cy++) for(int cx=x0;cx<x1;cx++) {
+                int cell=cy*cellsX+cx;
+                if(owners[cell]==-1) owners[cell]=sprite; else fallback[cell]=true;
+                if(!aligned || (partialX && cx==x1-1) || (partialY && cy==y1-1)) fallback[cell]=true;
+            }
+        }
+        byte[] result=new byte[owners.length];
+        int[] dx={-1,1,0,0},dy={0,0,-1,1};
+        for(int y=0;y<cellsY;y++) for(int x=0;x<cellsX;x++) {
+            int i=y*cellsX+x;
+            if(owners[i]==-1 || fallback[i]) {result[i]=16;continue;}
+            for(int d=0;d<4;d++) {
+                int nx=x+dx[d],ny=y+dy[d];
+                if(nx<0||nx>=cellsX||ny<0||ny>=cellsY||owners[ny*cellsX+nx]!=owners[i]||fallback[ny*cellsX+nx])
+                    result[i]|=(byte)(1<<d);
+            }
+        }
+        return result;
+    }
+
+    @Test
+    void atlasSingleOwnerArrayMatchesOriginalFlags() throws Exception {
+        var method = org.embeddedt.embeddium.impl.render.chunk.terrain.sampling.AtlasEdgeMask.class
+                .getDeclaredMethod("computeCellFlags",int.class,int.class,int.class,int[].class);
+        method.setAccessible(true);
+        Random rng=new Random(19);
+        for(int trial=0;trial<2000;trial++) {
+            int x=1+rng.nextInt(24),y=1+rng.nextInt(24),mip=1+rng.nextInt(4);
+            int[] rects=new int[rng.nextInt(30)*4];
+            for(int i=0;i<rects.length;i+=4) {
+                rects[i]=rng.nextInt((x+2)<<mip)-(1<<mip);
+                rects[i+1]=rng.nextInt((y+2)<<mip)-(1<<mip);
+                rects[i+2]=rng.nextInt(48)-1;
+                rects[i+3]=rng.nextInt(48)-1;
+                if(trial%2==0) for(int j=0;j<4;j++) rects[i+j]=(rects[i+j]>>mip)<<mip;
+            }
+            assertArrayEquals(referenceAtlas(x,y,mip,rects),(byte[])method.invoke(null,x,y,mip,rects));
+        }
+    }
+
+    @Test
+    void mappedSlicesRespectOriginalPositionAndLimit() throws Exception {
+        var method=MappedStagingBuffer.class.getDeclaredMethod("sliceTransfer",ByteBuffer.class,int.class,int.class);
+        method.setAccessible(true);
+        ByteBuffer data=ByteBuffer.allocateDirect(128);
+        for(int i=0;i<data.capacity();i++) data.put(i,(byte)i);
+        for(int pos=0;pos<=64;pos++) {
+            data.limit(pos+64).position(pos);
+            for(int split=0;split<=64;split++) {
+                ByteBuffer a=(ByteBuffer)method.invoke(null,data,0,split);
+                ByteBuffer b=(ByteBuffer)method.invoke(null,data,split,64-split);
+                for(int i=0;i<split;i++) assertEquals((byte)(pos+i),a.get(i));
+                for(int i=0;i<64-split;i++) assertEquals((byte)(pos+split+i),b.get(i));
+                assertEquals(pos,data.position());
+                assertEquals(pos+64,data.limit());
+            }
+        }
+    }
+
+    @Test
+    void earlyCopyCoalescingMatchesOriginalDeferredCoalescing() throws Exception {
+        Class<?> type=Class.forName(MappedStagingBuffer.class.getName()+"$CopyCommand");
+        var ctor=type.getDeclaredConstructor(GlBuffer.class,long.class,long.class,long.class);
+        ctor.setAccessible(true);
+        var append=MappedStagingBuffer.class.getDeclaredMethod("appendCopy",List.class,GlBuffer.class,long.class,long.class,long.class);
+        append.setAccessible(true);
+        var consolidate=MappedStagingBuffer.class.getDeclaredMethod("consolidateCopies",List.class);
+        consolidate.setAccessible(true);
+        Field[] fields={type.getDeclaredField("readOffset"),type.getDeclaredField("writeOffset"),type.getDeclaredField("bytes")};
+        for(var f:fields) f.setAccessible(true);
+        Random rng=new Random(4);
+        for(int trial=0;trial<2000;trial++) {
+            List<Object> original=new ArrayList<>(), actual=new ArrayList<>();
+            long r=0,w=0;
+            int n=rng.nextInt(128);
+            for(int i=0;i<n;i++) {
+                if(rng.nextInt(5)==0) r=rng.nextInt(100);
+                if(rng.nextInt(5)==0) w=rng.nextInt(100);
+                long bytes=1+rng.nextInt(64);
+                original.add(ctor.newInstance(null,r,w,bytes));
+                append.invoke(null,actual,null,r,w,bytes);
+                r+=bytes;w+=bytes;
+            }
+            int expected=(int)consolidate.invoke(null,original);
+            assertEquals(expected,actual.size());
+            for(int i=0;i<expected;i++) for(var f:fields) assertEquals(f.getLong(original.get(i)),f.getLong(actual.get(i)));
+        }
+    }
 }

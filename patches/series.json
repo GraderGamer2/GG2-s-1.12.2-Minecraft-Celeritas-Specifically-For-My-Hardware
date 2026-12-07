@@ -301,6 +301,90 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
       "before": "    /**\n     * Returns the current ideal number of tasks the chunk builder would like in the queue.\n     */",
       "after": "    static int limitTargetGrowth(int previous, int desired, int floor, int workers) {\n        return Math.max(floor, (int) Math.min(desired, (long) previous + Math.max(1, workers)));\n    }\n\n    /**\n     * Returns the current ideal number of tasks the chunk builder would like in the queue.\n     */"
+    },
+    {
+      "id": "atlas-owner-state-single-array",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "    private static final int NO_OWNER = -1;",
+      "after": "    // Zero is unowned, positive values encode sprite + 1, -1 is fallback.\n    private static final int NO_OWNER = 0;\n    private static final int FALLBACK_OWNER = -1;"
+    },
+    {
+      "id": "atlas-no-fallback-array",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "        int[] owners = new int[cellsX * cellsY];\n        boolean[] fallback = new boolean[cellsX * cellsY];\n        Arrays.fill(owners, NO_OWNER);",
+      "after": "        int[] owners = new int[cellsX * cellsY]; // zero-initialized: NO_OWNER"
+    },
+    {
+      "id": "atlas-merge-owner-fallback",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "                    if (owners[cell] == NO_OWNER) {\n                        owners[cell] = sprite;\n                    } else {\n                        fallback[cell] = true;\n                    }\n\n                    if (!aligned || (partialX && cx == cx1 - 1) || (partialY && cy == cy1 - 1)) {\n                        fallback[cell] = true;\n                    }",
+      "after": "                    if (owners[cell] != NO_OWNER || !aligned\n                            || (partialX && cx == cx1 - 1) || (partialY && cy == cy1 - 1)) {\n                        owners[cell] = FALLBACK_OWNER;\n                    } else {\n                        owners[cell] = sprite + 1;\n                    }"
+    },
+    {
+      "id": "atlas-invalid-owner-check",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "                if (owners[cell] == NO_OWNER || fallback[cell]) {",
+      "after": "                if (owners[cell] <= NO_OWNER) {"
+    },
+    {
+      "id": "atlas-neighbor-calls",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "                if (!continuesSprite(owners, fallback, cellsX, cellsY, cell, cx - 1, cy)) {\n                    flags |= BORDER_LEFT;\n                }\n                if (!continuesSprite(owners, fallback, cellsX, cellsY, cell, cx + 1, cy)) {\n                    flags |= BORDER_RIGHT;\n                }\n                if (!continuesSprite(owners, fallback, cellsX, cellsY, cell, cx, cy - 1)) {\n                    flags |= BORDER_TOP;\n                }\n                if (!continuesSprite(owners, fallback, cellsX, cellsY, cell, cx, cy + 1)) {\n                    flags |= BORDER_BOTTOM;\n                }",
+      "after": "                if (!continuesSprite(owners, cellsX, cellsY, cell, cx - 1, cy)) {\n                    flags |= BORDER_LEFT;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx + 1, cy)) {\n                    flags |= BORDER_RIGHT;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx, cy - 1)) {\n                    flags |= BORDER_TOP;\n                }\n                if (!continuesSprite(owners, cellsX, cellsY, cell, cx, cy + 1)) {\n                    flags |= BORDER_BOTTOM;\n                }"
+    },
+    {
+      "id": "atlas-neighbor-single-array",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "    private static boolean continuesSprite(int[] owners, boolean[] fallback, int cellsX, int cellsY, int cell, int nx, int ny) {",
+      "after": "    private static boolean continuesSprite(int[] owners, int cellsX, int cellsY, int cell, int nx, int ny) {"
+    },
+    {
+      "id": "atlas-neighbor-owner-equality",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/terrain/sampling/AtlasEdgeMask.java",
+      "before": "        return owners[neighbor] == owners[cell] && !fallback[neighbor];",
+      "after": "        return owners[neighbor] == owners[cell]; // current cell has a positive owner"
+    },
+    {
+      "id": "mapped-wrap-position-aware",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "                this.addTransfer(data.slice(0, remaining), dst, this.pos, writeOffset);\n            }\n            this.addTransfer(data.slice(remaining, split), dst, 0, writeOffset + remaining);",
+      "after": "                this.addTransfer(sliceTransfer(data, 0, remaining), dst, this.pos, writeOffset);\n            }\n            this.addTransfer(sliceTransfer(data, remaining, split), dst, 0, writeOffset + remaining);"
+    },
+    {
+      "id": "mapped-transfer-slice-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "    private void addTransfer(ByteBuffer data, GlBuffer dst, long readOffset, long writeOffset) {",
+      "after": "    // ByteBuffer.slice(index,length) uses absolute indices, not offsets from position.\n    static ByteBuffer sliceTransfer(ByteBuffer data, int offset, int length) {\n        return data.slice(data.position() + offset, length);\n    }\n\n    private void addTransfer(ByteBuffer data, GlBuffer dst, long readOffset, long writeOffset) {"
+    },
+    {
+      "id": "mapped-merge-at-enqueue",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "        this.pendingCopies.add(new CopyCommand(dst, readOffset, writeOffset, data.remaining()));",
+      "after": "        appendCopy(this.pendingCopies, dst, readOffset, writeOffset, data.remaining());"
+    },
+    {
+      "id": "mapped-merge-at-enqueue-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/staging/MappedStagingBuffer.java",
+      "before": "    @Override\n    public void flush(CommandList commandList) {",
+      "after": "    private static void appendCopy(List<CopyCommand> queue, GlBuffer dst, long readOffset, long writeOffset, long bytes) {\n        if (!queue.isEmpty()) {\n            CopyCommand last = queue.get(queue.size() - 1);\n            if (last.buffer == dst && last.readOffset + last.bytes == readOffset\n                    && last.writeOffset + last.bytes == writeOffset) {\n                last.bytes += bytes;\n                return;\n            }\n        }\n        queue.add(new CopyCommand(dst, readOffset, writeOffset, bytes));\n    }\n\n    @Override\n    public void flush(CommandList commandList) {"
+    },
+    {
+      "id": "scratch-trim-option",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "    private final int initialCapacity;\n    private final TranslucentQuadRecorder analyzer;",
+      "after": "    private static final int RETAIN_LIMIT = Math.max(0, Math.min(1024 * 1024,\n            Integer.getInteger(\"gg2.celeritas.maxRetainedScratchKiB\", 0))) * 1024;\n    private int lowUsageSections;\n    private final int initialCapacity;\n    private final TranslucentQuadRecorder analyzer;"
+    },
+    {
+      "id": "scratch-trim-hysteresis",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "    public void start(int sectionIndex) {\n        this.count = 0;",
+      "after": "    public void start(int sectionIndex) {\n        // At a new section the old bytes are no longer needed. Only release an\n        // oversized scratch buffer after sustained low use; allocate lazily.\n        if (RETAIN_LIMIT > 0 && this.buffer != null\n                && this.capacity > Math.max(RETAIN_LIMIT, this.initialCapacity)\n                && this.byteSize() <= RETAIN_LIMIT / 4) {\n            if (++this.lowUsageSections >= 32) {\n                LWJGL.memFree(this.buffer);\n                this.buffer = null;\n                this.capacity = 0;\n                this.lowUsageSections = 0;\n            }\n        } else {\n            this.lowUsageSections = 0;\n        }\n        this.count = 0;"
+    },
+    {
+      "id": "scratch-trim-reset",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "        this.buffer = null;\n        this.capacity = 0;\n\n        this.resetSortState();",
+      "after": "        this.buffer = null;\n        this.capacity = 0;\n        this.lowUsageSections = 0;\n\n        this.resetSortState();"
     }
   ]
 }

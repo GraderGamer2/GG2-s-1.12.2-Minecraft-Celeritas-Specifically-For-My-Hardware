@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Compile actual patched NativeBuffer against a deterministic allocation test double.
+
+Tests Java-side lifetime/accounting and map ownership, not real native allocation,
+OpenGL, or nondeterministic JVM phantom collection. Manually enqueued references
+exercise the reclaim path without relying on System.gc timing.
+"""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+SOURCE = pathlib.Path(sys.argv[1]).resolve(strict=True)
+ACTUAL = SOURCE / "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java"
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+
+        def write(package, name, body):
+            path = root / package.replace(".", "/") / (name + ".java")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("package " + package + ";\n" + body, encoding="utf-8")
+
+        write("it.unimi.dsi.fastutil.objects", "Reference2ReferenceMap", """
+public interface Reference2ReferenceMap<K,V> extends java.util.Map<K,V> {}
+""")
+        write("it.unimi.dsi.fastutil.objects", "Reference2ReferenceOpenHashMap", """
+public class Reference2ReferenceOpenHashMap<K,V> extends java.util.IdentityHashMap<K,V>
+        implements Reference2ReferenceMap<K,V> {
+    @Override public synchronized V put(K key,V value) { return super.put(key,value); }
+    @Override public synchronized V remove(Object key) { return super.remove(key); }
+    @Override public synchronized int size() { return super.size(); }
+}
+""")
+        write("it.unimi.dsi.fastutil.objects", "Reference2ReferenceMaps", """
+public final class Reference2ReferenceMaps {
+    public static <K,V> Reference2ReferenceMap<K,V> synchronize(Reference2ReferenceMap<K,V> map) {
+        return map;
+    }
+}
+""")
+        write("org.apache.logging.log4j", "LogManager", """
+public final class LogManager { public static Logger getLogger(Class<?> type) { return new Logger(); } }
+""")
+        write("org.apache.logging.log4j", "Logger", """
+public final class Logger {
+    public void warn(String text,Object... args) {}
+    public void error(String text,Object... args) {}
+}
+""")
+        write("org.taumc.celeritas.lwjgl", "LWJGLServiceProvider", """
+import java.nio.ByteBuffer;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+public final class LWJGLServiceProvider {
+    public static final long NULL=0L;
+    public static final Fake LWJGL=new Fake();
+    public static final class Fake {
+        private final AtomicLong next=new AtomicLong(1);
+        private final ConcurrentHashMap<Long,ByteBuffer> buffers=new ConcurrentHashMap<>();
+        public volatile boolean failCopy;
+        public long nmemAlloc(int bytes) {
+            long address=next.getAndIncrement();
+            buffers.put(address,ByteBuffer.allocateDirect(bytes));
+            return address;
+        }
+        public void nmemFree(long address) {
+            if(buffers.remove(address)==null) throw new AssertionError("double free");
+        }
+        public ByteBuffer memByteBuffer(long address,int length) {
+            ByteBuffer buffer=buffers.get(address);
+            if(buffer==null||buffer.capacity()!=length) throw new AssertionError("invalid address");
+            return buffer.duplicate();
+        }
+        public void memCopy(ByteBuffer src,ByteBuffer dst) {
+            if(failCopy) throw new IllegalStateException("simulated copy failure");
+            dst.put(src.duplicate());
+        }
+        public int liveCount() { return buffers.size(); }
+    }
+}
+""")
+        probe = root / "NativeLifecycleProbe.java"
+        probe.write_text("""
+import org.embeddedt.embeddium.impl.common.util.NativeBuffer;
+import java.lang.ref.Reference;
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
+
+public final class NativeLifecycleProbe {
+    static void check(boolean condition) { if(!condition) throw new AssertionError(); }
+    static final Field TRACKED;
+    static final Field KEY;
+    static {
+        try {
+            TRACKED=NativeBuffer.class.getDeclaredField("ACTIVE_BUFFERS");
+            KEY=NativeBuffer.class.getDeclaredField("trackingKey");
+            TRACKED.setAccessible(true);
+            KEY.setAccessible(true);
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+    static int tracked() throws Exception { return ((Map<?,?>)TRACKED.get(null)).size(); }
+    static Reference<?> key(NativeBuffer b) throws Exception { return (Reference<?>)KEY.get(b); }
+    static void empty() throws Exception {
+        check(tracked()==0 && LWJGL.liveCount()==0 && NativeBuffer.getTotalAllocated()==0);
+    }
+    static void fails(Runnable action) {
+        try { action.run(); throw new AssertionError("expected exception"); }
+        catch(IllegalStateException expected) {}
+    }
+    public static void main(String[] args) throws Exception {
+        empty();
+        for(int i=0;i<10000;i++) {
+            var b=new NativeBuffer(16);
+            check(tracked()==1 && NativeBuffer.getTotalAllocated()==16);
+            b.getDirectBuffer().putInt(0,i);
+            check(b.getDirectBuffer().getInt(0)==i);
+            Reference<?> ref=key(b);
+            b.free();
+            empty();
+            fails(b::free);
+            fails(b::getDirectBuffer);
+            ref.enqueue(); // stale entry must be ignored
+            NativeBuffer.reclaim(false);
+            empty();
+        }
+        var leaked=new NativeBuffer(32);
+        key(leaked).enqueue(); // deterministic stand-in for GC enqueue
+        NativeBuffer.reclaim(false);
+        empty();
+        fails(leaked::free);
+        fails(leaked::getDirectBuffer);
+
+        ByteBuffer src=ByteBuffer.allocateDirect(8);
+        src.putInt(0,123456).putInt(4,98765);
+        src.position(4);
+        var copy=NativeBuffer.copy(src);
+        check(src.position()==4 && copy.getLength()==4);
+        check(copy.getDirectBuffer().getInt(0)==98765);
+        copy.free();
+        LWJGL.failCopy=true;
+        fails(()->NativeBuffer.copy(src));
+        LWJGL.failCopy=false;
+        empty();
+
+        for(int i=0;i<200;i++) {
+            var b=new NativeBuffer(8);
+            var gate=new CountDownLatch(1);
+            var succeeded=new AtomicInteger();
+            var rejected=new AtomicInteger();
+            var unexpected=new AtomicReference<Throwable>();
+            Runnable release=()->{
+                try { gate.await(); b.free(); succeeded.incrementAndGet(); }
+                catch(IllegalStateException expected) { rejected.incrementAndGet(); }
+                catch(Throwable error) { unexpected.compareAndSet(null,error); }
+            };
+            Thread a=new Thread(release), c=new Thread(release);
+            a.start(); c.start(); gate.countDown(); a.join(); c.join();
+            check(unexpected.get()==null && succeeded.get()==1 && rejected.get()==1);
+            empty();
+        }
+        System.out.println("NativeBuffer lifecycle probe passed (allocation test double)");
+    }
+}
+""", encoding="utf-8")
+        classes = root / "classes"
+        classes.mkdir()
+        subprocess.run(["javac", "-d", str(classes), *map(str, root.rglob("*.java")), str(ACTUAL)], check=True)
+        subprocess.run(["java", "-cp", str(classes), "NativeLifecycleProbe"], check=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -128,6 +128,21 @@ public class Probe {
         builder.push(vertices, null);
         check(LWJGL.allocations == 3 && builder.slice().getInt(0) == 31);
         builder.destroy();
+        // Separate opt-in trimming scenario: build a 2 KiB scratch buffer,
+        // then observe 32 low-usage sections, and lazily reallocate.
+        if (Integer.getInteger("gg2.celeritas.maxRetainedScratchKiB", 0) == 1) {
+            builder.start(41);
+            for (int i=0; i<512; i++) builder.push(vertices, null);
+            int before = LWJGL.frees;
+            builder.start(42);
+            for (int i=0; i<31; i++) builder.start(43+i);
+            check(LWJGL.frees == before);
+            builder.start(99);
+            check(LWJGL.frees == before + 1);
+            builder.push(vertices, null);
+            check(builder.slice().getInt(0) == 99);
+            builder.destroy();
+        }
         System.out.println("mesh boundary probe passed");
     }
 }""")
@@ -136,6 +151,7 @@ public class Probe {
         classes.mkdir()
         subprocess.run(["javac", "-d", str(classes), *map(str, root.rglob("*.java")), str(actual)], check=True)
         subprocess.run(["java", "-cp", str(classes), "Probe"], check=True)
+        subprocess.run(["java", "-Dgg2.celeritas.maxRetainedScratchKiB=1", "-cp", str(classes), "Probe"], check=True)
 
 
 if __name__ == "__main__":
