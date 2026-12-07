@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import xml.etree.ElementTree as ET
 import zipfile
@@ -22,6 +23,9 @@ def main():
     if len(candidates) != 1:
         raise RuntimeError(f"Expected exactly one packaged runnable JAR, found {candidates}")
     jar = candidates[0]
+    if not re.fullmatch(r'celeritas-forge-mc12\.2-[A-Za-z0-9][A-Za-z0-9._+-]*-dev\.jar', jar.name):
+        raise RuntimeError('Unexpected upstream JAR filename: ' + jar.name)
+    release_jar = '01-' + jar.name
     with zipfile.ZipFile(jar) as z:
         if z.testzip() is not None:
             raise RuntimeError("Corrupt JAR")
@@ -29,8 +33,14 @@ def main():
             raise RuntimeError("Duplicate archive entries")
         names = set(z.namelist())
         mod = json.loads(z.read("mcmod.info"))
-        if not any(m.get("modid") == "celeritas" and m.get("mcversion") == "1.12.2" for m in mod):
-            raise RuntimeError("Unexpected mod ID or Minecraft version")
+        matches = [m for m in mod if m.get("modid") == "celeritas"]
+        if len(matches) != 1:
+            raise RuntimeError("Expected exactly one Celeritas mod metadata entry")
+        metadata = matches[0]
+        if metadata.get("mcversion") != "1.12.2" or metadata.get("name") != "Celeritas":
+            raise RuntimeError("Unexpected mod name or Minecraft version")
+        if not isinstance(metadata.get("version"), str) or jar.name != "celeritas-forge-mc12.2-" + metadata["version"] + ".jar":
+            raise RuntimeError("JAR name and upstream mod version disagree")
         manifest = z.read("META-INF/MANIFEST.MF").decode("utf-8").replace("\r\n", "\n").replace("\n ", "")
         if "FMLCorePlugin: org.taumc.celeritas.core.CeleritasLoadingPlugin" not in manifest:
             raise RuntimeError("Missing Forge core plugin manifest")
@@ -59,16 +69,18 @@ def main():
     patches = json.loads((dist / "patch-report.json").read_text())
     if not patches or any(p["status"] != "applied" for p in patches):
         raise RuntimeError("Mandatory patch report incomplete")
-    shutil.copyfile(jar, dist / "GG2-Celeritas-1.12.2.jar")
+    shutil.copyfile(jar, dist / release_jar)
     (dist / "build-report.json").write_text(json.dumps({
         "upstream": args.upstream, "policy_sha256": args.policy, "original_jar": jar.name,
+        "release_jar": release_jar, "mod_id": metadata["modid"],
+        "mod_name": metadata["name"], "mod_version": metadata["version"],
         "minecraft": "1.12.2", "patches": patches,
         "common_tests": {"total": total, "failed": failed, "errors": errors, "skipped": skipped, "gg2_executed": gg2_tests},
         "patch_engine_tests": "passed", "mesh_boundary_probe": "passed with test double",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
         "performance": "not benchmarked"
     }, indent=2) + "\n")
-    expected = {"GG2-Celeritas-1.12.2.jar", "celeritas-source.tar.gz", "source.patch",
+    expected = {release_jar, "celeritas-source.tar.gz", "source.patch",
                 "patch-report.json", "build-report.json"}
     if {p.name for p in dist.iterdir()} != expected:
         raise RuntimeError("Unexpected release asset set")

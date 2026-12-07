@@ -185,10 +185,16 @@ jobs:
           set -euo pipefail
           cd dist
           python3 - <<'PY'
-          import hashlib, json, os, pathlib
-          expected = {"GG2-Celeritas-1.12.2.jar", "celeritas-source.tar.gz", "source.patch",
-                      "patch-report.json", "build-report.json"}
+          import hashlib, json, os, pathlib, re
           root = pathlib.Path(".")
+          report = json.loads((root / "build-report.json").read_text())
+          jar = report["release_jar"]
+          assert re.fullmatch(r"01-celeritas-forge-mc12\.2-[A-Za-z0-9][A-Za-z0-9._+-]*-dev\.jar", jar)
+          assert report["mod_id"] == "celeritas" and report["mod_name"] == "Celeritas"
+          assert jar == "01-" + report["original_jar"]
+          assert jar == "01-celeritas-forge-mc12.2-" + report["mod_version"] + ".jar"
+          expected = {jar, "celeritas-source.tar.gz", "source.patch",
+                      "patch-report.json", "build-report.json"}
           assert {p.name for p in root.iterdir()} == expected | {"SHA256SUMS"}
           sums = {}
           for line in (root / "SHA256SUMS").read_text().splitlines():
@@ -199,7 +205,6 @@ jobs:
           for name, digest in sums.items():
               with (root / name).open("rb") as stream:
                   assert hashlib.file_digest(stream, "sha256").hexdigest() == digest
-          report = json.loads((root / "build-report.json").read_text())
           assert report["upstream"] == os.environ["UPSTREAM"]
           assert report["policy_sha256"] == os.environ["POLICY"]
           assert report["minecraft"] == "1.12.2"
@@ -209,7 +214,8 @@ jobs:
           assert report["common_tests"]["gg2_executed"] >= 6
           assert report["patches"] and all(p["status"] == "applied" for p in report["patches"])
           PY
+          jar="$(python3 -c 'import json; print(json.load(open("build-report.json"))["release_jar"])')"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "GG2 Celeritas 1.12.2 - ${UPSTREAM:0:12}" --prerelease --latest=false \
-            --notes "Unofficial Cleanroom-targeted candidate. Upstream: https://git.taumc.org/embeddedt/celeritas/commit/$UPSTREAM. All mandatory patches, common tests and JAR checks passed. Physical Minecraft compatibility and performance are not yet verified. Install only GG2-Celeritas-1.12.2.jar in place of the original Celeritas JAR. Corresponding source and checksums are attached. LGPL-3.0; upstream credits retained." \
-            GG2-Celeritas-1.12.2.jar celeritas-source.tar.gz source.patch patch-report.json build-report.json SHA256SUMS
+            --notes "Unofficial Cleanroom-targeted candidate. Upstream: https://git.taumc.org/embeddedt/celeritas/commit/$UPSTREAM. All mandatory patches, common tests and JAR checks passed. Physical Minecraft compatibility and performance are not yet verified. Install only the 01-celeritas-forge-mc12.2-*-dev.jar asset in place of the original Celeritas JAR. Filename and mod metadata follow upstream; this is a modified GG2 build, not an official binary. Corresponding source and checksums are attached. LGPL-3.0; upstream credits retained." \
+            "$jar" celeritas-source.tar.gz source.patch patch-report.json build-report.json SHA256SUMS

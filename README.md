@@ -21,7 +21,7 @@ These are small source-level candidates, not measured FPS gains. Both contexts w
 
 ## Installation
 
-Download only GG2-Celeritas-1.12.2.jar from a published release. Remove the original Celeritas JAR before installing (do not use both). Keep the prior working JAR as rollback. The source archive, patch, reports and SHA256SUMS are also provided; these are not mods. Releases are prerelease candidates, not physical-hardware certifications.
+Download only the 01-celeritas-forge-mc12.2-*-dev.jar asset from a published release. Remove the original Celeritas JAR before installing (do not use both). Keep the prior working JAR as rollback. The source archive, patch, reports and SHA256SUMS are also provided; these are not mods. Releases are prerelease candidates, not physical-hardware certifications.
 
 ## License
 
@@ -32,3 +32,7 @@ See ROADMAP.md, AGENTS.md and CHANGELOG.md for the development process.
 ## R2 renderer optimization batch
 
 The original two optimizations remain mandatory. R2 adds allocation-free material hashing, single-facing scratch builders for sorted passes, two-pass mesh assembly without a temporary list of buffer views, an empty translucency fast path, uniform-color correction fast path, in-place bounded rebuild heap selection, contiguous arena upload queues and in-place mapped staging copy consolidation. Remaining upload sizes are summed with explicit overflow checking. These changes preserve render formats, draw/copy ordering, fences and visibility rules. See [renderer audit](docs/R2-RENDERER-AUDIT.md). Six dedicated common tests are mandatory in addition to upstream tests and the initial mesh boundary probe. No benchmark claim; use previous release as fallback.
+
+## Drop-in naming
+
+Future releases use the autobuild convention `01-` plus the original Gradle production JAR filename (currently `01-celeritas-forge-mc12.2-2.6.0-dev.jar`). The mod ID, display name, version, packages, loader metadata and existing config remain upstream-defined; no metadata rewrite is performed. Packaging verifies the name/version match. Previous releases with `GG2-Celeritas-1.12.2.jar` can be renamed locally without changing bytes. Release titles and reports identify the unofficial modified build, with source and attribution retained. Never install both copies.

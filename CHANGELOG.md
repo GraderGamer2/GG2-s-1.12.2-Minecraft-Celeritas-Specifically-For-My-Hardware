@@ -19,3 +19,7 @@
 - Compact mapped staging command runs in place, preserving destination identity, adjacency checks, command order, flush ranges, byte accounting, fences and queue clearing on GL exception.
 - Add six dedicated renderer tests (randomized heap/full-sort and copy-range equivalence, uniform/random correction, empty/partial recorder, sorted builder routing, material hash), retain all earlier tests. Test source included in corresponding source and policy hash. Publication rejects missing or skipped custom tests.
 - Inspect owner-supplied mod metadata/config; no settings or third-party binary changes. Initial workflow and release verified; R2 compilation and physical testing pending at staging.
+
+## Drop-in packaging
+
+R2 build and publication succeeded (run 47830571003). Preserve the upstream autobuild asset naming pattern and validate mod name/version against the filename. No change to renderer patches or JAR internals. Prior releases remain available. Physical compatibility still requires gameplay testing.
