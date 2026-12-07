@@ -76,7 +76,8 @@ def main():
         "mod_name": metadata["name"], "mod_version": metadata["version"],
         "minecraft": "1.12.2", "patches": patches,
         "common_tests": {"total": total, "failed": failed, "errors": errors, "skipped": skipped, "gg2_executed": gg2_tests},
-        "patch_engine_tests": "passed", "mesh_boundary_probe": "passed with test double",
+        "patch_engine_tests": "passed", "mesh_boundary_probe": "passed with test double (default and opt-in trim)",
+        "native_lifecycle_probe": "passed with allocation test double",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
         "performance": "not benchmarked"
     }, indent=2) + "\n")

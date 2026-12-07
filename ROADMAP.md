@@ -34,8 +34,20 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Stage 18 new guarded transformations, retaining all 14 prior transformations, upstream identity and original autobuild filename.
 - [x] Add paired-store packing, quad-relative shift, normal classification, all facing masks, metrics, cutoff and full-ring flush regression tests (13 total dedicated JUnit tests required).
 - [x] Provide opt-in adaptive scheduler, conservative queue cap and automatic worker cap without changing fixed-scheduling defaults.
-- [ ] Verify R3 compile, regression tests and publication; benchmark on physical target and check Dynamic Lights/DH compatibility.
+- [x] Verify R3 compile, regression tests and publication (47833812423).
+- [ ] Benchmark on physical target and check Dynamic Lights/DH compatibility.
 - [ ] Profile direct mesh copying and native allocation lifetime before replacing ownership/phantom reference tracking or introducing scratch trimming. Existing copy path already bulk copies; LWJGL positioned addresses have different implementation assumptions, so no raw-copy replacement without bounds/position/native tests.
 - [ ] Profile real OpenGL fence waits, mapped buffer coherency and draw-batch cache reuse; real-context integration tests required before wider changes to GPU synchronization or buffer arena fragmentation policy.
 - [ ] Profile lighting/atlas/sprite cache behavior, translucent sorting and occlusion traversal before changing invalidation, geometry or visibility semantics. Existing upstream caching, vectorization-friendly blending, compact layouts and indirect multidraw already cover many targets.
 - [ ] Inspect generated Java 25 C2 assembly and use actual throughput/frametime data before adding explicit incubator Vector API, SIMD backend or changing shader arithmetic. No PGO or quality reductions.
+
+## R4 consolidated memory and algorithm candidate
+
+- [x] Audit native memory tracking, mesh scratch growth and retention, arena allocation, packed color correction, translucent partitioning, visibility masks, mapped staging, atlas cell state, adaptive scheduling, current lighting and shader/batch caches.
+- [x] Implement 32 guarded transformations; total 64. Preserve previous patches, source identity and naming.
+- [x] Stage 21 dedicated JUnit tests, existing boundary/patch probes, additional opt-in scratch trim probe and standalone actual NativeBuffer Java-side lifecycle probe with deterministic allocation test double.
+- [x] Add opt-in compact-before-growth and scratch memory retention policy; preserve default policies. Add packed color scalar fallback and bound optional adaptive controller growth.
+- [ ] Verify R4 full CI build, tests and release. Verify physical gameplay, Dynamic Lights/DH, and frame pacing with unchanged settings.
+- [ ] Compare packed color scalar vs SWAR throughput with JMH or physical profiler, inspect Java 25 C2 generated code and measure explicit SIMD candidates before introducing incubator API dependencies or native ISA-specific code. SWAR is scalar packed-lane arithmetic, not AVX2.
+- [ ] Profile real native memory copying and allocator behavior, GL fence waits, arena compaction vs growth, shader/draw cache and upload stalls. Do not transfer ownership or remove required mesh copies, change fences, or force new allocator/worker policies without evidence.
+- [ ] Profile lighting, texture uploads, translucent dependency traversal and occlusion traversal before changing actual visibility, shading or invalidation semantics. No quality reductions, no PGO. Distant Horizons project remains deferred.

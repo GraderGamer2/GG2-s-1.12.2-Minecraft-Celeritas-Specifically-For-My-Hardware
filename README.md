@@ -48,3 +48,15 @@ Optional JVM system properties (not needed for the default build):
 - `-Dgg2.celeritas.maxAutomaticWorkers=4`: example automatic thread cap (1–10, default 10); explicit thread configuration is untouched. Choose only after measuring with DH and the integrated server.
 
 See [R3 audit](docs/R3-RENDERER-AUDIT.md) for invariants, validation scope and remaining hardware-dependent work.
+
+## R4 consolidated memory and algorithm candidate
+
+R4 retains all 32 previous transformations and adds 32 new exact-context transformations (64 total). Explicit native frees unregister leak-tracking entries immediately, with an exactly-once claim and stale-queue handling. Native copy failure cleanup, checked scratch growth, optional scratch trimming, arena fit rejection and optional compact-before-growth, SWAR packed color correction, partition upper-bound searching, reuse of sorted indices, visibility mask lookup, atlas owner-state compaction, position-correct mapped wrap copies, enqueue-time copy coalescing and bounded adaptive queue growth are included. 21 dedicated JUnit tests plus existing patch/mesh probes and the new isolated NativeBuffer lifecycle probe are mandatory. Actual GPU, native allocator and Minecraft performance require separate physical validation.
+
+Additional optional JVM properties (default rendering settings unchanged):
+
+- `-Dgg2.celeritas.disablePackedColor=true`: use original scalar color correction for A/B tests.
+- `-Dgg2.celeritas.compactArenaBeforeGrowth=true`: prefer same-capacity compaction when total space suffices. May increase copy frequency; test before enabling permanently.
+- `-Dgg2.celeritas.maxRetainedScratchKiB=1024`: example per-buffer retention target, disabled by default (0). Oversized scratch is released only after 32 consecutive low-usage sections, not while in use; subsequent allocation is lazy.
+
+R3 adaptive scheduling remains opt-in. R4 adds a one-worker-count-per-frame limit on target increases in that optional mode, while allowing immediate decreases. Explicit worker settings remain untouched. See [R4 audit](docs/R4-RENDERER-AUDIT.md).

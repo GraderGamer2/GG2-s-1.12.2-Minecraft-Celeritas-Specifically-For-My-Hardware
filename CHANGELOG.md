@@ -35,3 +35,16 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Expose opt-in adaptive queue and automatic worker caps; defaults remain upstream fixed scheduling and automatic worker policy.
 - Add seven regression methods; 13 dedicated tests now mandatory. All R1/R2 changes, hourly patching, source checksums and drop-in naming retained.
 - R2 and naming build passed. R3 compilation and physical tests pending at staging. No measured FPS claim.
+
+## R4 consolidated candidate (staged)
+
+- NativeBuffer: immediate unregister on explicit free, exactly-once release claim, stale reference handling, volatile freed state and copy failure cleanup.
+- Scratch growth: checked capacity arithmetic and opt-in hysteretic release of oversized scratch; no live data dropped.
+- Arena: skip impossible free-segment scans and optional same-capacity compaction before growth.
+- Packed color: two 16-bit lanes per integer with exact original rounding lookup, scalar rollback switch.
+- Translucent partition: hybrid linear/binary upper bound and reuse of sorted index array.
+- Visibility: precomputed valid incoming masks, original fallback for out-of-range input.
+- Atlas: combine fallback and sprite ownership into one integer array; preserve exact border flags.
+- Mapped staging: respect source position in wrapped slices and coalesce contiguous pending copies as they arrive; existing fences and flush accounting unchanged.
+- Adaptive scheduler: bound target increases in optional mode; immediate decreases and default fixed behavior retained.
+- 64 mandatory transformations; 21 dedicated JUnit tests plus patch/mesh and NativeBuffer lifecycle probes. No hardware performance claims. R3 CI passed (47833812423); R4 CI pending at staging.
