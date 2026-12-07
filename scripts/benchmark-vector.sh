@@ -11,8 +11,18 @@ else
   javac=javac
   java=java
 fi
-# An optional first argument lets CI exercise the exact shipped Java 21 resource
-# under Java 25. Local runs build the same kernel source with the supplied JDK.
+# CI exercises the actual packaged, downgraded bridge and embedded kernel.
+if [[ "${1:-}" == "--jar" ]]; then
+  jar="$(realpath "$2")"
+  shift 2
+  "$javac" -cp "$jar" -d "$tmp" "$root/tests/VectorDistanceBench.java"
+  cp="$tmp:$jar"
+  "$java" -Dgg2.celeritas.vectorDistances=true -cp "$cp" VectorDistanceBench --fallback
+  "$java" --add-modules jdk.incubator.vector -cp "$cp" VectorDistanceBench --fallback
+  "$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -cp "$cp" VectorDistanceBench "$@"
+  exit 0
+fi
+# An optional first argument also supports verifying a separately compiled resource.
 if [[ "${1:-}" == "--kernel" ]]; then
   kernel="$2"
   shift 2

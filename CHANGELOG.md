@@ -61,3 +61,11 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 ### R5 test harness correction
 
 - Run 47839904169 applied all 89 patches and passed patch, mesh, native lifecycle and optional pool probes. Isolated arena javac omitted upstream PendingBufferCopyCommand.java, causing seven unresolved-symbol errors before Gradle. Include the actual third production source in the isolated probe, retaining both arena modes and every release gate. No renderer patch changes; corrected run pending.
+
+## R6 hardware-oriented candidate (staged)
+
+- Optional 256-bit Vector API dynamic translucent distance kernel, separately compiled resource, lazy bridge with scalar fallback and Java 25 packaged JAR equivalence/fallback gate. Default no incubator module requirement. Actual AVX2 instruction selection unmeasured.
+- Optional terminal exact-size single-facing mesh ownership transfer, original repeatable-copy API/default preserved. Free partial vertex/index/group results on assembly failure.
+- Optional nonblocking staging pressure poll of already signaled FIFO fences; original fencing and fallback unchanged.
+- Bulk merge-sort tails preserve original ordering; single-pass AO lightmap unpack; combine built-in pulled vertex color/light corner reads with custom-format fallback.
+- 106 guarded transformations, two runtime sources, 25 dedicated JUnit tests and extended mesh/native adoption probes. Existing arena, pool and all other regression gates retained. R5 corrected workflow passed (47841614490); R6 build pending at staging.

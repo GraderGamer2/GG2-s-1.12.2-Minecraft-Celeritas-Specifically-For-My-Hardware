@@ -1,5 +1,5 @@
-// Standalone JDK 25 experiment. Not packaged in the Minecraft mod.
-// The scalar formula mirrors TranslucentSorter.sortByDistance.
+// Standalone benchmark driver, not packaged in the mod.
+// Exercises the optional runtime bridge and kernel against the original scalar formula.
 import java.util.Arrays;
 import java.util.Random;
 import org.embeddedt.embeddium.impl.render.chunk.sorting.VectorDistanceBridge;

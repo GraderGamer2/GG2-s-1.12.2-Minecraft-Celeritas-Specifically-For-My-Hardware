@@ -72,3 +72,15 @@ Additional optional JVM properties (disabled by default):
 - `-Dgg2.celeritas.cacheIntersections=true`: bounded symmetric intersection bitsets for translucent partition groups of 32–2048 quads. May trade up to 512 KiB of temporary storage per group for fewer repeated intersection tests.
 
 All three properties are independent. Start with defaults; measure each separately on the actual target. Twenty-three dedicated JUnit methods and isolated native lifecycle/pool, mesh and arena probes are mandatory. See [R5 audit](docs/R5-RENDERER-AUDIT.md).
+
+## R6 hardware-oriented candidate
+
+R6 retains the 89 R1–R5 transformations and adds 17 guarded transformations (106 total), two runtime source files and Java 25 packaged-vector validation. The optional exact-size terminal mesh ownership transfer avoids a scratch-to-result copy when a single facing's allocation is already exactly sized. The public repeatable-copy API remains available; default behavior stays on it. Mesh assembly and grouping release partial results on failure. Merge-sort tails use bulk copies, AO light unpacking reads each packed value once, and the built-in pulled vertex shader formats consolidate corner color/light fetches, preserving custom-format fallback. An optional staging-pressure poll reclaims only already-signaled fenced ranges; no waiting or unsafe fence bypass.
+
+Optional JVM switches, all off by default:
+
+- `-Dgg2.celeritas.transferExactMesh=true`: transfer only a terminal, single-facing, exact-capacity scratch allocation; other meshes still copy. Experimental; verify native lifetime on the target.
+- `-Dgg2.celeritas.reclaimStagingOnPressure=true`: nonblocking FIFO fence status poll before a transfer would fall back. Can increase driver calls; measure separately.
+- `--add-modules=jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true`: optional 256-bit distance kernel for dynamic translucency groups of at least 128 quads. The JVM must include `jdk.incubator.vector` (check with `java --list-modules`). Disabled/missing module falls back to the scalar path; never add the module flag to a stripped runtime lacking it. Actual SIMD instruction selection and performance depend on C2. No claim of measured AVX2 instructions or speedup.
+
+The kernel is compiled separately under JDK 21, packaged as a non-classpath `.bin` resource, and lazily defined only by the optional bridge. Java 25 CI tests the **packaged JAR** with the module enabled, disabled and missing from the resolved module graph. The regular Forge packaging target is unchanged. To compare scalar and vector kernel throughput on the actual machine, use a full JDK 25: `JAVA_HOME=/path/to/jdk-25 bash scripts/benchmark-vector.sh --jar /path/to/01-celeritas-forge-mc12.2-2.6.0-dev.jar`. This diagnostic measures the distance kernel, not game FPS. See [R6 audit](docs/R6-RENDERER-AUDIT.md) and [hardware validation](docs/HARDWARE-VALIDATION.md).

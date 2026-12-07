@@ -58,8 +58,21 @@ Distant Horizons fork is intentionally deferred by owner.
 - [x] Inspect the exact upstream native allocator, GPU arena, translucent partition/dependency paths, shader cache and GLSL sampling, worker queue and metrics, existing lighting and GL fence handling.
 - [x] Stage 25 additional mandatory transformations; retain all 64 prior transformations. Optional bounded native pool, indexed arena and intersection cache, with original default policies; shader fallback and cleanup, last-option lookup cache and queue shutdown race correction.
 - [x] Extend isolated NativeBuffer test-double probe for pool reuse, limits, stale keys, failed copy, leaked allocation and concurrent release; add actual arena/segment test-double probe for both indexed and linear search, upload and relocation; add graph and queue tests (23 dedicated JUnit methods total).
-- [ ] Verify R5 CI and release; test default R5 with actual modpack and compare each optional policy independently.
+- [x] Verify corrected R5 CI and release (47841614490).
+- [ ] Test default R5 with actual modpack and compare each optional policy independently.
 - [ ] Explicit Java 25 Vector API/AVX2: compare actual C2-generated assembly/throughput, validate compatible packaging and exact arithmetic before introducing incubator modules or native ISA-specific code. R4 SWAR is already implemented, but is not AVX2.
 - [ ] Zero-copy mesh ownership: current createMesh contract allows repeated independent copies and worker scratch reuse; redesign only after auditing every consumer and borrowed-view lifetime, and testing real native memory. Pooling reuses released allocation storage, not zero-copy transfer.
 - [ ] GPU synchronization and RDNA2 shader performance: profile real OpenGL fence waits, driver shader assembly, fragment workloads, cache hit rate and bandwidth. R5 removes unused fallback shader work but does not alter fences, lighting arithmetic, texture sample count or visibility semantics. Test actual GL variants, dynamic lights and DH.
 - [ ] Profile allocator/arena and graph policy tradeoffs and contention before changing defaults. Do not force worker or shader settings. Distant Horizons project remains deferred.
+
+## R6 hardware-oriented candidate
+
+- [x] Audit exact upstream scratch/result ownership, LWJGL2 and LWJGL3 allocation/free contracts, terminal Forge 1.12.2 mesh finalization, FIFO staging reclamation, merge sort, AO unpacking and built-in vertex shader corner fetches.
+- [x] Add optional exact-capacity ownership transfer at the terminal single-facing mesh boundary, preserve default and repeatable-copy path, add partial-result failure cleanup.
+- [x] Add optional nonblocking staging-pressure reclamation, bulk merge tails, single-pass light unpack and combined built-in GLSL corner fetch with custom layout fallback.
+- [x] Implement optional 256-bit Vector API distance kernel, isolated resource loader with scalar fallback and mandatory packaged JAR verification under Java 25. No production module dependency in default path. Local Java 21 equivalent bridge/kernel smoke test passed 10,000 input cases; actual packaged Java 25 CI still pending at staging.
+- [x] Extend dedicated JUnit regression methods to 25, native/mesh test doubles for adoption/detach, preserve earlier gates. Include runtime sources in automatic patch policy and corresponding source.
+- [ ] Verify R6 full CI and publication. Check actual shader variants, world reload, dynamic lights and Distant Horizons compatibility; native and GL tests remain simulated.
+- [ ] Run hardware A/B protocol for R3–R6 switches and compare R5/R6 default. Confirm target Vector API module availability and generated SIMD instructions; compare kernel throughput and whole-game frame times. Tune defaults only with evidence.
+- [ ] More general zero-copy for non-exact and multi-facing meshes would need new ownership and upload layout contracts; do not conflate R6 exact-fit path with universal zero-copy.
+- [ ] Profile RadeonSI compiled shaders, fence stalls, dynamic lighting, occlusion traversal and worker contention before additional changes or defaults. Distant Horizons development remains deferred; no PGO or visual quality reduction.

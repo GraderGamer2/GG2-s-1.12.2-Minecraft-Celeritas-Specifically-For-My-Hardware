@@ -146,9 +146,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Verify isolated Java 25 Vector API candidate
+      - name: Verify packaged Java 25 Vector API and fallback
         shell: bash
-        run: bash scripts/benchmark-vector.sh --kernel upstream/common/src/main/resources/org/embeddedt/embeddium/impl/render/chunk/sorting/vector-distance-kernel.bin --verify
+        run: |
+          set -euo pipefail
+          mapfile -t jars < <(find upstream/build/libs -type f -name 'celeritas-forge-mc12.2-*-dev.jar' ! -name '*-dev-dev.jar')
+          test "${#jars[@]}" -eq 1
+          bash scripts/benchmark-vector.sh --jar "${jars[0]}" --verify
       - name: Validate production JAR and package release
         shell: bash
         run: |
