@@ -193,6 +193,114 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/multidraw/BatchAssembler.java",
       "before": "                // Unconditionally append; it skips empty commands automatically.\n                batch.appendDrawCommand(\n                        SectionRenderDataUnsafe.Strategy.FULL.getVertexOffset(pMeshData, facing),\n                        SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType),\n                        SectionRenderDataUnsafe.Strategy.FULL.getIndexOffset(pMeshData, facing));",
       "after": "                int count = SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType);\n                // GG2: sorted passes normally use only UNASSIGNED. Avoid\n                // fetching offsets and writing native commands for empty faces.\n                if (count != 0) {\n                    batch.appendDrawCommand(\n                            SectionRenderDataUnsafe.Strategy.FULL.getVertexOffset(pMeshData, facing),\n                            count,\n                            SectionRenderDataUnsafe.Strategy.FULL.getIndexOffset(pMeshData, facing));\n                }"
+    },
+    {
+      "id": "native-tracking-key",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "    private final BufferReference ref;\n\n    public static boolean ENABLE_MEMORY_TRACING = false;\n\n    public NativeBuffer(int capacity) {\n        this.ref = allocate(capacity);\n\n        ACTIVE_BUFFERS.put(new PhantomReference<>(this, RECLAIM_QUEUE), this.ref);\n    }",
+      "after": "    private final BufferReference ref;\n    private final PhantomReference<NativeBuffer> trackingKey;\n\n    public static boolean ENABLE_MEMORY_TRACING = false;\n\n    public NativeBuffer(int capacity) {\n        this.ref = allocate(capacity);\n        this.trackingKey = new PhantomReference<>(this, RECLAIM_QUEUE);\n        ACTIVE_BUFFERS.put(this.trackingKey, this.ref);\n    }"
+    },
+    {
+      "id": "native-explicit-release-unregister",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "    public void free() {\n        deallocate(this.ref);\n    }",
+      "after": "    public void free() {\n        // Claim the allocation exactly once, without retaining explicitly freed\n        // entries until the next GC. The map's remove is synchronized.\n        try {\n            BufferReference claimed = ACTIVE_BUFFERS.remove(this.trackingKey);\n            if (claimed == null) {\n                throw new IllegalStateException(\"Buffer has been deleted\");\n            }\n            this.trackingKey.clear();\n            deallocate(claimed);\n        } finally {\n            Reference.reachabilityFence(this);\n        }\n    }"
+    },
+    {
+      "id": "native-reclaim-stale-queue",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "            if (buf.freed) {\n                continue;\n            }",
+      "after": "            // A previously freed key can already have been enqueued.\n            if (buf == null || buf.freed) {\n                continue;\n            }"
+    },
+    {
+      "id": "native-freed-visibility",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        public boolean freed;",
+      "after": "        public volatile boolean freed;"
+    },
+    {
+      "id": "native-copy-failure-cleanup",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/common/util/NativeBuffer.java",
+      "before": "        NativeBuffer dst = new NativeBuffer(src.remaining());\n        LWJGL.memCopy(src, dst.getDirectBuffer());\n        return dst;",
+      "after": "        NativeBuffer dst = new NativeBuffer(src.remaining());\n        try {\n            LWJGL.memCopy(src, dst.getDirectBuffer());\n            return dst;\n        } catch (RuntimeException | Error failure) {\n            dst.free();\n            throw failure;\n        }"
+    },
+    {
+      "id": "mesh-capacity-overflow-guard",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "        int newCapacity = Math.max(this.capacity * 2, this.capacity + bytesNeeded);\n        // Ensure we allocate at least initialCapacity bytes\n        newCapacity = Math.max(newCapacity, this.initialCapacity);",
+      "after": "        long required = (long) this.capacity + bytesNeeded;\n        if (required > Integer.MAX_VALUE) {\n            throw new OutOfMemoryError(\"Chunk mesh scratch buffer exceeds Java buffer capacity\");\n        }\n        int newCapacity = (int) Math.min(Integer.MAX_VALUE,\n                Math.max(Math.max((long) this.capacity * 2, required), this.initialCapacity));"
+    },
+    {
+      "id": "arena-impossible-fit-fast-path",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "    private GlBufferSegment findFree(int size) {\n        GlBufferSegment entry = this.head;",
+      "after": "    private GlBufferSegment findFree(int size) {\n        // No individual free segment can exceed total free space.\n        if (size > this.capacity - this.used) {\n            return null;\n        }\n        GlBufferSegment entry = this.head;"
+    },
+    {
+      "id": "arena-compact-policy-opt-in",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "        if (required * 2 <= this.capacity) {\n            this.resize(commandList, this.capacity);",
+      "after": "        if (shouldCompact(required, this.capacity, Boolean.getBoolean(\"gg2.celeritas.compactArenaBeforeGrowth\"))) {\n            this.resize(commandList, this.capacity);"
+    },
+    {
+      "id": "arena-compact-policy-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
+      "before": "    private int growthTargetFor(long required) {",
+      "after": "    // Optional: avoid growing GPU allocations when compaction alone suffices.\n    // Default retains the upstream headroom policy.\n    static boolean shouldCompact(long required, int capacity, boolean preferCompact) {\n        return preferCompact ? required <= capacity : required * 2 <= capacity;\n    }\n\n    private int growthTargetFor(long required) {"
+    },
+    {
+      "id": "rdh-packed-lane-correction",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/RdhFactor.java",
+      "before": "        // Preserve the original per-channel rounding for non-uniform colors.\n        // TODO can likely do SWAR tricks if performance is an issue\n        return encodeChannel(color3, color1, color0, color2, 0)",
+      "after": "        // GG2: two independent 16-bit lanes in each integer. Bias keeps\n        // every intermediate nonnegative and prevents cross-lane borrow.\n        if (PACKED_CORRECTION) {\n            int rb = packedFactors(color3, color1, color0, color2);\n            int ga = packedFactors(color3 >>> 8, color1 >>> 8, color0 >>> 8, color2 >>> 8);\n            return CORRECTION[rb & 0xFFFF] | (CORRECTION[ga & 0xFFFF] << 8)\n                    | (CORRECTION[rb >>> 16] << 16) | (CORRECTION[ga >>> 16] << 24);\n        }\n        return encodeChannel(color3, color1, color0, color2, 0)"
+    },
+    {
+      "id": "rdh-packed-lane-helpers",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/RdhFactor.java",
+      "before": "    private static int encodeChannel(int positive0, int positive1, int negative0, int negative1, int shift) {",
+      "after": "    private static final boolean PACKED_CORRECTION = !Boolean.getBoolean(\"gg2.celeritas.disablePackedColor\");\n    private static final int[] CORRECTION = buildCorrection();\n\n    private static int[] buildCorrection() {\n        int[] table = new int[1024];\n        for (int i = 2; i <= 1022; i++) {\n            table[i] = Math.round((i - 512) * (127.0F / 510.0F)) & 0xFF;\n        }\n        return table;\n    }\n\n    private static int packedFactors(int a, int b, int c, int d) {\n        final int mask = 0x00FF00FF;\n        return 0x02000200 + (a & mask) + (b & mask) - (c & mask) - (d & mask);\n    }\n\n    private static int encodeChannel(int positive0, int positive1, int negative0, int negative1, int shift) {"
+    },
+    {
+      "id": "partition-bucket-upper-bound",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "            int slab = 0;\n            while (slab < planes.length && planes[slab] <= lo + QuadSet.OVERLAP_EPSILON) slab++;",
+      "after": "            int slab = upperBound(planes, lo + QuadSet.OVERLAP_EPSILON);"
+    },
+    {
+      "id": "partition-camera-upper-bound",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "        int slab = 0;\n        while (slab < split.planes.length && split.planes[slab] <= camCoord + QuadSet.EPSILON) slab++;",
+      "after": "        int slab = upperBound(split.planes, camCoord + QuadSet.EPSILON);"
+    },
+    {
+      "id": "partition-upper-bound-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "    private static float[] planesWithQuads(float[] planes, IntArrayList[] onPlane) {",
+      "after": "    // Cut planes are sorted. Preserve <= (including signed zero and NaN\n    // threshold behavior); short arrays retain a cheap sequential scan.\n    static int upperBound(float[] planes, float threshold) {\n        if (planes.length <= 8) {\n            int i = 0;\n            while (i < planes.length && planes[i] <= threshold) i++;\n            return i;\n        }\n        int low = 0, high = planes.length;\n        while (low < high) {\n            int mid = (low + high) >>> 1;\n            if (planes[mid] <= threshold) low = mid + 1;\n            else high = mid;\n        }\n        return low;\n    }\n\n    private static float[] planesWithQuads(float[] planes, IntArrayList[] onPlane) {"
+    },
+    {
+      "id": "partition-parallel-order-in-place",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/sorting/PartitionTree.java",
+      "before": "        int[] byKey = MergeSort.mergeSort(keys);\n        int[] order = new int[group.length];\n        for (int i = 0; i < order.length; i++) order[i] = group[byKey[i]];\n        return order;",
+      "after": "        int[] byKey = MergeSort.mergeSort(keys);\n        // byKey is exclusively owned; group is a different, unchanged array.\n        for (int i = 0; i < byKey.length; i++) byKey[i] = group[byKey[i]];\n        return byKey;"
+    },
+    {
+      "id": "visibility-mask-table",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/occlusion/VisibilityEncoding.java",
+      "before": "    private static long createMask(int incoming) {\n        var expanded =",
+      "after": "    private static final long[] INCOMING_MASKS = buildIncomingMasks();\n\n    private static long[] buildIncomingMasks() {\n        long[] masks = new long[1 << GraphDirection.COUNT];\n        for (int i = 0; i < masks.length; i++) masks[i] = expandMask(i);\n        return masks;\n    }\n\n    private static long createMask(int incoming) {\n        return incoming >= 0 && incoming < INCOMING_MASKS.length\n                ? INCOMING_MASKS[incoming] : expandMask(incoming);\n    }\n\n    private static long expandMask(int incoming) {\n        var expanded ="
+    },
+    {
+      "id": "adaptive-queue-growth-slew",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "        this.targetInFlight = (int) Math.max(floor, Math.min(target, cap));\n        this.sortsPerMesh =",
+      "after": "        int desired = (int) Math.max(floor, Math.min(target, cap));\n        // Opt-in adaptive mode: avoid an abrupt burst of snapshot work.\n        this.targetInFlight = limitTargetGrowth(this.targetInFlight, desired, floor, this.threads.size());\n        this.sortsPerMesh ="
+    },
+    {
+      "id": "adaptive-queue-growth-helper",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "    /**\n     * Returns the current ideal number of tasks the chunk builder would like in the queue.\n     */",
+      "after": "    static int limitTargetGrowth(int previous, int desired, int floor, int workers) {\n        return Math.max(floor, (int) Math.min(desired, (long) previous + Math.max(1, workers)));\n    }\n\n    /**\n     * Returns the current ideal number of tasks the chunk builder would like in the queue.\n     */"
     }
   ]
 }
