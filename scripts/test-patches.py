@@ -203,7 +203,28 @@ public class Probe {
         builder.destroy();
         check(prefix.getDirectBuffer().getInt(0)==102);
         prefix.free();
-        System.out.println("mesh boundary and bounded ownership transfer probe passed");
+        builder.start(105);
+        builder.push(vertices,null);
+        check(builder.takeMergedAllocation(12,64,tail->{throw new AssertionError("ineligible append");})==null);
+        try {
+            builder.takeMergedAllocation(8,0,tail->{});
+            throw new AssertionError("incomplete append accepted");
+        } catch(IllegalStateException expected) {}
+        check(builder.count()==1 && builder.slice().getInt(0)==105);
+        try {
+            builder.takeMergedAllocation(8,0,tail->{tail.putInt(106);throw new IllegalArgumentException("injected");});
+            throw new AssertionError("append failure swallowed");
+        } catch(IllegalArgumentException expected) {}
+        check(builder.count()==1 && builder.slice().getInt(0)==105);
+        var merged=builder.takeMergedAllocation(8,0,tail->tail.putInt(107));
+        check(merged!=null && builder.isEmpty());
+        check(merged.getDirectBuffer().getInt(0)==105 && merged.getDirectBuffer().getInt(4)==107);
+        builder.start(108);
+        builder.push(vertices,null);
+        builder.destroy();
+        check(merged.getDirectBuffer().getInt(0)==105 && merged.getDirectBuffer().getInt(4)==107);
+        merged.free();
+        System.out.println("mesh boundary, bounded ownership and multi-facing prefix reuse probe passed");
     }
 }""")
         actual = source / "common/src/main/java" / (base.replace(".", "/") + "vertex/builder/ChunkMeshBufferBuilder.java")

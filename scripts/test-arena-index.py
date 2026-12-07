@@ -23,12 +23,18 @@ with tempfile.TemporaryDirectory() as tmp:
     write(base+"gl.device","CommandList","""
 import org.embeddedt.embeddium.impl.gl.buffer.*;
 public class CommandList {
-    public GlMutableBuffer createMutableBuffer() { return new GlMutableBuffer(); }
-    public void allocateStorage(GlMutableBuffer b,long size,GlBufferUsage usage) { b.bytes=new byte[Math.toIntExact(size)]; }
+    public boolean failAllocation, failCopy;
+    public int liveBuffers;
+    public GlMutableBuffer createMutableBuffer() { liveBuffers++; return new GlMutableBuffer(); }
+    public void allocateStorage(GlMutableBuffer b,long size,GlBufferUsage usage) {
+        if(failAllocation) throw new IllegalStateException("injected allocation failure");
+        b.bytes=new byte[Math.toIntExact(size)];
+    }
     public void copyBufferSubData(GlBuffer src,GlBuffer dst,long read,long write,long size) {
+        if(failCopy) throw new IllegalStateException("injected copy failure");
         System.arraycopy(src.bytes,Math.toIntExact(read),dst.bytes,Math.toIntExact(write),Math.toIntExact(size));
     }
-    public void deleteBuffer(GlBuffer b) { b.bytes=null; }
+    public void deleteBuffer(GlBuffer b) { liveBuffers--; b.bytes=null; }
 }
 """)
     write(base+"common.util","NativeBuffer","""
@@ -150,11 +156,35 @@ public class ArenaProbe {
                 RESIZE.invoke(a,c,used+rng.nextInt(100));
             }
             validate(a,live);
+            if(step%97==0 && !live.isEmpty()){
+                var oldBuffer=a.getBufferObject();
+                int oldCap=CAPACITY.getInt(a);
+                var oldHead=HEAD.get(a);
+                var bytes=oldBuffer.bytes.clone();
+                int[] offsets=live.keySet().stream().mapToInt(GlBufferSegment::getOffset).toArray();
+                for(int fault=0;fault<2;fault++){
+                    c.failAllocation=fault==0;
+                    c.failCopy=fault==1;
+                    try {
+                        RESIZE.invoke(a,c,oldCap+17);
+                        throw new AssertionError("injected failure did not propagate");
+                    } catch(InvocationTargetException expected) {
+                        check(expected.getCause() instanceof IllegalStateException);
+                    } finally {
+                        c.failAllocation=false;c.failCopy=false;
+                    }
+                    check(a.getBufferObject()==oldBuffer && HEAD.get(a)==oldHead && CAPACITY.getInt(a)==oldCap);
+                    check(c.liveBuffers==1 && Arrays.equals(bytes,oldBuffer.bytes));
+                    check(Arrays.equals(offsets,live.keySet().stream().mapToInt(GlBufferSegment::getOffset).toArray()));
+                    validate(a,live);
+                }
+            }
             for(int size=1;size<=48;size+=7)check(FIND.invoke(a,size)==linear(a,size));
         }
         for(var s:live.keySet())a.free(s);
         live.clear();validate(a,live);
         a.delete(c);
+        check(c.liveBuffers==0);
         var index=(Map<?,?>)INDEX.get(a);
         check(index==null||index.isEmpty());
         System.out.println("Arena index/relocation probe passed");

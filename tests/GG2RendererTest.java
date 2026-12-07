@@ -718,4 +718,20 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void singleCandidateSelectionDoesNotChangeUnreadTail() throws Exception {
+        Method method=VisibleChunkCollector.class.getDeclaredMethod("selectSmallest",long[].class,int.class,int.class);
+        method.setAccessible(true);
+        Random rng=new Random(7735);
+        for(int n=1;n<=1024;n++){
+            long[] keys=new long[n+3];
+            for(int i=0;i<n;i++)keys[i]=rng.nextLong();
+            long min=Arrays.stream(keys,0,n).min().orElseThrow();
+            long[] before=keys.clone();
+            method.invoke(null,keys,n,1);
+            assertEquals(min,keys[0]);
+            assertArrayEquals(Arrays.copyOfRange(before,1,before.length),Arrays.copyOfRange(keys,1,keys.length));
+        }
+    }
 }
