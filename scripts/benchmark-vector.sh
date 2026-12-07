@@ -17,12 +17,12 @@ if [[ "${1:-}" == "--jar" ]]; then
   shift 2
   "$javac" -cp "$jar" -d "$tmp" "$root/tests/VectorDistanceBench.java"
   cp="$tmp:$jar"
-  "$java" -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -cp "$cp" VectorDistanceBench --fallback
+  "$java" -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -cp "$cp" VectorDistanceBench --fallback
   "$java" --add-modules jdk.incubator.vector -cp "$cp" VectorDistanceBench --fallback
   echo "Vector gather mode"
-"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -cp "$cp" VectorDistanceBench "$@"
+"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -cp "$cp" VectorDistanceBench "$@"
   echo "Vector contiguous-load/shuffle mode"
-  "$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorContiguousLoads=true -cp "$cp" VectorDistanceBench "$@"
+  "$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -Dgg2.celeritas.vectorContiguousLoads=true -cp "$cp" VectorDistanceBench "$@"
   exit 0
 fi
 # An optional first argument also supports verifying a separately compiled resource.
@@ -36,9 +36,9 @@ else
   mv "$tmp/$pkg/VectorDistanceKernel.class" "$tmp/$pkg/vector-distance-kernel.bin"
 fi
 "$javac" -d "$tmp" "$root/runtime/VectorDistanceBridge.java" "$root/tests/VectorDistanceBench.java"
-"$java" -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -cp "$tmp" VectorDistanceBench --fallback
+"$java" -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -cp "$tmp" VectorDistanceBench --fallback
 "$java" --add-modules jdk.incubator.vector -cp "$tmp" VectorDistanceBench --fallback
 echo "Vector gather mode"
-"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -cp "$tmp" VectorDistanceBench "$@"
+"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -cp "$tmp" VectorDistanceBench "$@"
 echo "Vector contiguous-load/shuffle mode"
-"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorContiguousLoads=true -cp "$tmp" VectorDistanceBench "$@"
+"$java" --add-modules jdk.incubator.vector -Dgg2.celeritas.vectorDistances=true -Dgg2.celeritas.vectorParallelKeys=true -Dgg2.celeritas.vectorVisibilityFrames=true -Dgg2.celeritas.vectorContiguousLoads=true -cp "$tmp" VectorDistanceBench "$@"

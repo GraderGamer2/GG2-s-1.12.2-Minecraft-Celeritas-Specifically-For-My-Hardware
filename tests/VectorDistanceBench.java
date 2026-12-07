@@ -65,6 +65,52 @@ public final class VectorDistanceBench {
         }
         System.out.println("Vector parallel key equivalence passed");
     }
+    static void verifyFrames() {
+        Random rng=new Random(7735);
+        for(int n=0;n<=4096;n++) {
+            long[] src=new long[n];
+            int[] dst=new int[n];
+            for(int i=0;i<n;i++)src[i]=switch(i%5){
+                case 0 -> Long.MAX_VALUE;
+                case 1 -> -1L;
+                case 2 -> (Integer.toUnsignedLong(rng.nextInt())<<8)|rng.nextInt(256);
+                default -> rng.nextLong();
+            };
+            if(!VectorDistanceBridge.tryDecodeFrames(src,dst))throw new AssertionError("snapshot kernel did not activate");
+            for(int i=0;i<n;i++)if(dst[i]!=(int)(src[i]>>>8))throw new AssertionError("snapshot mismatch "+n+"/"+i);
+        }
+        System.out.println("Vector visibility frame equivalence passed: 4097 lengths");
+    }
+    static long measureFrames(boolean simd,long[] src,int[] dst,int iterations) {
+        long begin=System.nanoTime();
+        for(int i=0;i<iterations;i++) {
+            src[i%src.length]^=256L;
+            if(simd){
+                if(!VectorDistanceBridge.tryDecodeFrames(src,dst))throw new AssertionError("snapshot kernel did not activate");
+            }else{
+                for(int j=0;j<src.length;j++)dst[j]=(int)(src[j]>>>8);
+            }
+            sink=dst[i%dst.length];
+        }
+        return System.nanoTime()-begin;
+    }
+    static void benchmarkFrames(){
+        Random rng=new Random(7735);
+        for(int n:new int[]{1024,16384,262144,1048576}){
+            long[] src=new long[n];int[] dst=new int[n];
+            for(int i=0;i<n;i++)src[i]=rng.nextLong();
+            int iterations=Math.max(16,4000000/n);
+            for(int warm=0;warm<4;warm++){measureFrames(false,src,dst,iterations);measureFrames(true,src,dst,iterations);}
+            long[] scalarNs=new long[9],vectorNs=new long[9];
+            for(int trial=0;trial<9;trial++){
+                if((trial&1)==0){scalarNs[trial]=measureFrames(false,src,dst,iterations);vectorNs[trial]=measureFrames(true,src,dst,iterations);}
+                else{vectorNs[trial]=measureFrames(true,src,dst,iterations);scalarNs[trial]=measureFrames(false,src,dst,iterations);}
+            }
+            Arrays.sort(scalarNs);Arrays.sort(vectorNs);
+            double denom=(double)iterations*n;
+            System.out.printf(java.util.Locale.ROOT,"snapshot cells=%d scalar=%.3f ns/cell vector=%.3f ns/cell ratio=%.3fx%n",n,scalarNs[4]/denom,vectorNs[4]/denom,(double)scalarNs[4]/vectorNs[4]);
+        }
+    }
     static long measure(boolean simd,float[] centers,float[] out,int iterations) {
         long begin=System.nanoTime();
         for(int i=0;i<iterations;i++) {
@@ -126,11 +172,15 @@ public final class VectorDistanceBench {
                 throw new AssertionError("Unavailable or disabled kernel did not fall back");
             if(VectorDistanceBridge.tryParallelKeys(new float[3],new float[3],new int[]{0},out,1f,0f,0f,0f,0f,0f,0.9999f)!=0||out[0]!=123f)
                 throw new AssertionError("Parallel kernel fallback failed");
+            int[] frames={123};
+            if(VectorDistanceBridge.tryDecodeFrames(new long[]{0},frames)||frames[0]!=123)
+                throw new AssertionError("Snapshot kernel fallback failed");
             System.out.println("Vector fallback passed");
             return;
         }
         verify();
         verifyParallel();
+        verifyFrames();
         if(args.length==1 && args[0].equals("--verify")) return;
         if(args.length!=0) throw new IllegalArgumentException("Usage: [--verify]");
         System.out.println("Kernel-only diagnostic; not FPS or end-to-end sorting throughput.");
@@ -152,5 +202,6 @@ public final class VectorDistanceBench {
                 n,scalarNs[4]/denom,vectorNs[4]/denom,(double)scalarNs[4]/vectorNs[4]);
         }
         benchmarkParallel();
+        benchmarkFrames();
     }
 }

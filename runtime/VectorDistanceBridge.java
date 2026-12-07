@@ -11,6 +11,7 @@ import java.lang.invoke.MethodType;
 public final class VectorDistanceBridge {
     private static final boolean ENABLED = Boolean.getBoolean("gg2.celeritas.vectorDistances");
     private static final boolean PARALLEL_ENABLED = Boolean.getBoolean("gg2.celeritas.vectorParallelKeys");
+    private static final boolean SNAPSHOT_ENABLED = Boolean.getBoolean("gg2.celeritas.vectorVisibilityFrames");
     private static final String KERNEL = "org.embeddedt.embeddium.impl.render.chunk.sorting.VectorDistanceKernel";
     private VectorDistanceBridge() {}
 
@@ -23,6 +24,11 @@ public final class VectorDistanceBridge {
         static volatile MethodHandle handle = load("fillParallelKeys",
                 MethodType.methodType(boolean.class, float[].class, float[].class, int[].class, float[].class,
                         float.class, float.class, float.class, float.class, float.class, float.class, float.class));
+    }
+
+    private static final class SnapshotKernel {
+        static volatile MethodHandle handle = load("decodeFrames",
+                MethodType.methodType(void.class, long[].class, int[].class));
     }
 
     private static final class KernelLoader extends ClassLoader {
@@ -79,6 +85,23 @@ public final class VectorDistanceBridge {
         } catch (LinkageError unavailable) {
             ParallelKernel.handle = null;
             return 0;
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    public static boolean tryDecodeFrames(long[] src, int[] dst) {
+        if (!SNAPSHOT_ENABLED) return false;
+        MethodHandle handle = SnapshotKernel.handle;
+        if (handle == null) return false;
+        try {
+            handle.invokeExact(src, dst);
+            return true;
+        } catch (LinkageError unavailable) {
+            SnapshotKernel.handle = null;
+            return false;
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Throwable impossible) {

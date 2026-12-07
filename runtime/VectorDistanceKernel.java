@@ -5,6 +5,8 @@ import jdk.incubator.vector.VectorSpecies;
 import jdk.incubator.vector.VectorShuffle;
 import jdk.incubator.vector.VectorMask;
 import jdk.incubator.vector.VectorOperators;
+import jdk.incubator.vector.LongVector;
+import jdk.incubator.vector.IntVector;
 
 /** Separately compiled resource. Not a classpath-visible Minecraft mod class. */
 public final class VectorDistanceKernel {
@@ -86,5 +88,18 @@ public final class VectorDistanceKernel {
             keys[i]=(nx*(centers[c]-cx)+ny*(centers[c+1]-cy)+nz*(centers[c+2]-cz))*(dot<0?1:-1);
         }
         return true;
+    }
+
+    private static final VectorSpecies<Long> FRAME_SRC = LongVector.SPECIES_256;
+    private static final VectorSpecies<Integer> FRAME_DST = IntVector.SPECIES_128;
+
+    // Four 64-bit stamps to four 32-bit decoded frames, with exact truncation.
+    public static void decodeFrames(long[] src, int[] dst) {
+        int i=0, bound=FRAME_SRC.loopBound(src.length);
+        for(;i<bound;i+=FRAME_SRC.length()) {
+            var shifted=LongVector.fromArray(FRAME_SRC,src,i).lanewise(VectorOperators.LSHR,8);
+            ((IntVector)shifted.convertShape(VectorOperators.L2I,FRAME_DST,0)).intoArray(dst,i);
+        }
+        for(;i<src.length;i++) dst[i]=(int)(src[i]>>>8);
     }
 }
