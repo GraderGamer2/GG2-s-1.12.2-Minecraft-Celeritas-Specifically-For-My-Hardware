@@ -2,14 +2,10 @@
 // The scalar formula mirrors TranslucentSorter.sortByDistance.
 import java.util.Arrays;
 import java.util.Random;
-import jdk.incubator.vector.FloatVector;
-import jdk.incubator.vector.VectorSpecies;
+import org.embeddedt.embeddium.impl.render.chunk.sorting.VectorDistanceBridge;
 
 public final class VectorDistanceBench {
-    private static final VectorSpecies<Float> S = FloatVector.SPECIES_256;
-    private static final int[] STRIDE = new int[S.length()];
     private static volatile float sink;
-    static { for (int i=0;i<STRIDE.length;i++) STRIDE[i]=3*i; }
 
     static void scalar(float[] centers,float[] out,float x,float y,float z) {
         for(int i=0;i<out.length;i++) {
@@ -19,19 +15,8 @@ public final class VectorDistanceBench {
         }
     }
     static void vector(float[] centers,float[] out,float x,float y,float z) {
-        int i=0, bound=S.loopBound(out.length);
-        for(;i<bound;i+=S.length()) {
-            int base=3*i;
-            var dx=FloatVector.fromArray(S,centers,base,STRIDE,0).sub(x);
-            var dy=FloatVector.fromArray(S,centers,base+1,STRIDE,0).sub(y);
-            var dz=FloatVector.fromArray(S,centers,base+2,STRIDE,0).sub(z);
-            dx.mul(dx).add(dy.mul(dy)).add(dz.mul(dz)).intoArray(out,i);
-        }
-        for(;i<out.length;i++) {
-            int j=3*i;
-            float dx=centers[j]-x,dy=centers[j+1]-y,dz=centers[j+2]-z;
-            out[i]=dx*dx+dy*dy+dz*dz;
-        }
+        if(!VectorDistanceBridge.tryFill(centers,out,x,y,z))
+            throw new AssertionError("Vector runtime did not activate");
     }
     static void verify() {
         Random rng=new Random(7735);
@@ -47,7 +32,7 @@ public final class VectorDistanceBench {
             for(int i=0;i<n;i++) if(Float.floatToIntBits(expected[i])!=Float.floatToIntBits(actual[i]))
                 throw new AssertionError("distance differs at trial "+trial+", lane "+i);
         }
-        System.out.println("Vector distance equivalence passed; species="+S.vectorBitSize()+" bits");
+        System.out.println("Vector distance equivalence passed; requested species=256 bits");
     }
     static long measure(boolean simd,float[] centers,float[] out,int iterations) {
         long begin=System.nanoTime();
@@ -60,6 +45,13 @@ public final class VectorDistanceBench {
         return System.nanoTime()-begin;
     }
     public static void main(String[] args) {
+        if(args.length==1 && args[0].equals("--fallback")) {
+            float[] out={123f};
+            if(VectorDistanceBridge.tryFill(new float[3],out,0f,0f,0f)||out[0]!=123f)
+                throw new AssertionError("Unavailable or disabled kernel did not fall back");
+            System.out.println("Vector fallback passed");
+            return;
+        }
         verify();
         if(args.length==1 && args[0].equals("--verify")) return;
         if(args.length!=0) throw new IllegalArgumentException("Usage: [--verify]");

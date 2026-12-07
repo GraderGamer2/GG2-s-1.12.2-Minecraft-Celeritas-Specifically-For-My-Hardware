@@ -49,6 +49,14 @@ def main():
                            "org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.class"):
             if class_name not in names:
                 raise RuntimeError("Missing runtime class: " + class_name)
+        vector_path = "org/embeddedt/embeddium/impl/render/chunk/sorting/"
+        kernel_path = vector_path + "vector-distance-kernel.bin"
+        if kernel_path not in names or vector_path + "VectorDistanceBridge.class" not in names:
+            raise RuntimeError("Optional vector runtime missing from production JAR")
+        if vector_path + "VectorDistanceKernel.class" in names:
+            raise RuntimeError("Vector kernel must not be a classpath-visible class")
+        if z.read(kernel_path) != (source / "common/src/main/resources" / kernel_path).read_bytes():
+            raise RuntimeError("Packaged vector kernel differs from verified resource")
         for license_name in ("COPYING", "COPYING.LESSER"):
             if not any(pathlib.PurePosixPath(name).name == license_name for name in names):
                 raise RuntimeError("Missing upstream license in runtime JAR: " + license_name)
@@ -81,7 +89,7 @@ def main():
         "native_pool_probe": "passed with allocation test double",
         "arena_index_probe": "passed with command test double",
         "exact_mesh_transfer_probe": "passed with ownership/allocation test doubles",
-        "vector25_equivalence": "passed (standalone candidate, not runtime integration)",
+        "vector25_equivalence": "passed (optional runtime kernel and fallback)",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
         "performance": "not benchmarked"
     }, indent=2) + "\n")
