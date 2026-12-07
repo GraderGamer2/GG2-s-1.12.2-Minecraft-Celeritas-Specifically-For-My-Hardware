@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "reviewed_upstream": "550ab505867ecf8ee2f8bb53e7157dd56eea3c68",
+  "patches": [
+    {
+      "id": "mesh-exact-fit",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/vertex/builder/ChunkMeshBufferBuilder.java",
+      "before": "        if (primitiveStart + this.bytesPerPrimitive >= this.capacity) {\n            this.grow(this.bytesPerPrimitive);\n        }",
+      "after": "        // GG2: a primitive that ends exactly at capacity already fits.\n        if (this.bytesPerPrimitive > this.capacity - primitiveStart) {\n            this.grow(this.bytesPerPrimitive);\n        }"
+    },
+    {
+      "id": "disabled-scheduler-fast-path",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/executor/ChunkBuilder.java",
+      "before": "    public void tickSchedulingBudget(ChunkJobMetricsTracker metrics) {\n        long now = System.nanoTime();\n\n        if (this.lastTickNanos != 0) {\n            long frameNanos = Math.min(Math.max(0, now - this.lastTickNanos), MAX_FRAME_NANOS);\n            this.frameTimeEma += FRAME_TIME_EMA_ALPHA * (frameNanos - this.frameTimeEma);\n        }\n\n        this.lastTickNanos = now;\n\n        if (!ENABLE_ADAPTIVE_SCHEDULING) {\n            // Legacy behavior: the target stays pinned at the floor, so getSchedulingBudget() yields the fixed\n            // per-worker budget.\n            return;\n        }",
+      "after": "    public void tickSchedulingBudget(ChunkJobMetricsTracker metrics) {\n        if (!ENABLE_ADAPTIVE_SCHEDULING) {\n            // GG2: fixed scheduling does not consume frame-time measurements.\n            return;\n        }\n\n        long now = System.nanoTime();\n\n        if (this.lastTickNanos != 0) {\n            long frameNanos = Math.min(Math.max(0, now - this.lastTickNanos), MAX_FRAME_NANOS);\n            this.frameTimeEma += FRAME_TIME_EMA_ALPHA * (frameNanos - this.frameTimeEma);\n        }\n\n        this.lastTickNanos = now;"
+    }
+  ]
+}

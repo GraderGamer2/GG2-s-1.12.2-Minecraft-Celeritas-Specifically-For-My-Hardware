@@ -1,0 +1,209 @@
+name: Patch and build Celeritas 1.12.2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'patches/**'
+      - 'scripts/**'
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      retry_failed:
+        description: Retry an already attempted, unpublished source and patch combination
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: celeritas-1.12.2-autopatch
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      build: ${{ steps.resolve.outputs.build }}
+      upstream: ${{ steps.resolve.outputs.upstream }}
+      policy: ${{ steps.resolve.outputs.policy }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve exact upstream and patch policy
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_FAILED: ${{ inputs.retry_failed || false }}
+        run: |
+          set -euo pipefail
+          upstream="$(timeout 90 git ls-remote https://git.taumc.org/embeddedt/celeritas.git HEAD | cut -f1)"
+          [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
+          policy="$(git ls-tree HEAD -- .github/workflows/build.yml patches scripts | sha256sum | cut -d' ' -f1)"
+          [[ "$policy" =~ ^[0-9a-f]{64}$ ]]
+          tag="mc1.12.2-$upstream-$policy"
+          attempt="attempt-$upstream-$policy"
+          printf 'upstream=%s\npolicy=%s\ntag=%s\n' "$upstream" "$policy" "$tag" >> "$GITHUB_OUTPUT"
+          refs="$(timeout 90 git ls-remote --refs origin "refs/tags/$tag" "refs/tags/$attempt")"
+          if grep -Fq "refs/tags/$tag" <<< "$refs"; then
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' | grep -qx false
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            echo 'Already published this exact upstream and patch policy.'
+          elif grep -Fq "refs/tags/$attempt" <<< "$refs" && [[ "$RETRY_FAILED" != true ]]; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            echo 'Previously attempted; use manual retry after diagnosing the failure.'
+          else
+            if ! grep -Fq "refs/tags/$attempt" <<< "$refs"; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                -f ref="refs/tags/$attempt" -f sha="$GITHUB_SHA" --silent
+            fi
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      UPSTREAM: ${{ needs.resolve.outputs.upstream }}
+      POLICY: ${{ needs.resolve.outputs.policy }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify upstream source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://git.taumc.org/embeddedt/celeritas.git
+          if ! timeout 180 git -C upstream fetch --depth 1 --no-tags origin "$UPSTREAM"; then
+            timeout 180 git -C upstream fetch --depth 1 --no-tags origin HEAD
+          fi
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM"
+          test -f upstream/COPYING
+          test -f upstream/COPYING.LESSER
+          if git -C upstream ls-files --stage | grep '^160000 '; then
+            echo 'Submodule source packaging needs review' >&2; exit 1
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            upstream/gradle.properties
+            upstream/gradle/wrapper/gradle-wrapper.properties
+            upstream/**/*.gradle
+            upstream/**/*.gradle.kts
+      - name: Apply mandatory optimizations and test patch engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          python3 scripts/apply-patches.py upstream --report dist/patch-report.json
+          python3 scripts/test-patches.py upstream
+          git -C upstream diff --binary > dist/source.patch
+          test -s dist/source.patch
+          git -C upstream add -u
+          tree="$(git -C upstream write-tree)"
+          git -C upstream archive --format=tar --prefix=celeritas/ "$tree" | gzip -n > dist/celeritas-source.tar.gz
+          git -C upstream diff --cached --check
+      - name: Compile only Minecraft 1.12.2 and run common tests
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash gradlew --no-daemon -Pceleritas_target_versions=1.12.2 :common:test :forge122:packageJar
+          git diff --exit-code
+      - name: Validate production JAR and package release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/package-release.py upstream dist --upstream "$UPSTREAM" --policy "$POLICY"
+          (cd dist && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: celeritas-verified
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: celeritas-diagnostics
+          path: |
+            upstream/common/build/test-results/
+            upstream/common/build/reports/tests/
+            dist/patch-report.json
+            dist/source.patch
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      UPSTREAM: ${{ needs.resolve.outputs.upstream }}
+      POLICY: ${{ needs.resolve.outputs.policy }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: celeritas-verified
+          path: dist
+      - name: Verify exact asset set and publish candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          expected = {"GG2-Celeritas-1.12.2.jar", "celeritas-source.tar.gz", "source.patch",
+                      "patch-report.json", "build-report.json"}
+          root = pathlib.Path(".")
+          assert {p.name for p in root.iterdir()} == expected | {"SHA256SUMS"}
+          sums = {}
+          for line in (root / "SHA256SUMS").read_text().splitlines():
+              digest, name = line.split("  ", 1)
+              assert name in expected and name not in sums
+              sums[name] = digest
+          assert set(sums) == expected
+          for name, digest in sums.items():
+              with (root / name).open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == digest
+          report = json.loads((root / "build-report.json").read_text())
+          assert report["upstream"] == os.environ["UPSTREAM"]
+          assert report["policy_sha256"] == os.environ["POLICY"]
+          assert report["minecraft"] == "1.12.2"
+          assert report["jar_validation"] == "passed"
+          assert report["common_tests"]["total"] > report["common_tests"]["skipped"]
+          assert not report["common_tests"]["failed"] and not report["common_tests"]["errors"]
+          assert report["patches"] and all(p["status"] == "applied" for p in report["patches"])
+          PY
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "GG2 Celeritas 1.12.2 - ${UPSTREAM:0:12}" --prerelease --latest=false \
+            --notes "Unofficial Cleanroom-targeted candidate. Upstream: https://git.taumc.org/embeddedt/celeritas/commit/$UPSTREAM. All mandatory patches, common tests and JAR checks passed. Physical Minecraft compatibility and performance are not yet verified. Install only GG2-Celeritas-1.12.2.jar in place of the original Celeritas JAR. Corresponding source and checksums are attached. LGPL-3.0; upstream credits retained." \
+            GG2-Celeritas-1.12.2.jar celeritas-source.tar.gz source.patch patch-report.json build-report.json SHA256SUMS
