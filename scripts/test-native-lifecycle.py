@@ -180,7 +180,29 @@ public final class NativeLifecycleProbe {
         empty();
         System.out.println("NativeBuffer opt-in pool probe passed");
     }
+    static void adoptionProbe() throws Exception {
+        empty();
+        long address=LWJGL.nmemAlloc(128);
+        LWJGL.memByteBuffer(address,128).putInt(0,12345);
+        var owner=NativeBuffer.adoptExactAllocation(address,128);
+        check(owner.getLength()==128 && tracked()==1 && NativeBuffer.getTotalAllocated()==128);
+        check(LWJGL.liveCount()==1 && owner.getDirectBuffer().getInt(0)==12345);
+        owner.free();
+        fails(owner::free);
+        fails(owner::getDirectBuffer);
+        NativeBuffer.trimPool();
+        empty();
+        try {
+            NativeBuffer.adoptExactAllocation(0,128);
+            throw new AssertionError("null address accepted");
+        } catch(IllegalArgumentException expected) {}
+        try {
+            NativeBuffer.adoptExactAllocation(1,0);
+            throw new AssertionError("zero length accepted");
+        } catch(IllegalArgumentException expected) {}
+    }
     public static void main(String[] args) throws Exception {
+        adoptionProbe();
         if(Integer.getInteger("gg2.celeritas.nativePoolMiB",0)>0) {
             poolProbe();
             return;

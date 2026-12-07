@@ -606,25 +606,25 @@
       "id": "shader-combine-corner-fetch-compact",
       "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
       "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
-      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\n#define CELERITAS_COMBINED_CORNER_ATTRIBUTES\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
     },
     {
       "id": "shader-combine-corner-fetch-vanilla_like",
       "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/vanilla_like.glsl",
       "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
-      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n// Fetch once, decode both attributes. Preserve the independent accessors.\n#define CELERITAS_COMBINED_CORNER_ATTRIBUTES\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = v.a_Color;\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
     },
     {
       "id": "shader-combine-corner-fetch-quad-relative",
       "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/quad_relative.glsl",
       "before": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}",
-      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = _vert_decode_color(v.a_Color, v.a_LowBits);\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
+      "after": "ivec2 _vert_corner_light_coord(int corner) {\n    return _vert_decode_light_coord(_vert_fetch_corner(corner).a_LightCoord);\n}\n\n#define CELERITAS_COMBINED_CORNER_ATTRIBUTES\nvoid _vert_corner_attributes(int corner, out vec4 color, out ivec2 lightCoord) {\n    _VertInputs v = _vert_fetch_corner(corner);\n    color = _vert_decode_color(v.a_Color, v.a_LowBits);\n    lightCoord = _vert_decode_light_coord(v.a_LightCoord);\n}"
     },
     {
       "id": "shader-corner-lit-helper",
       "path": "common/src/main/resources/assets/sodium/shaders/include/terrain_lighting.glsl",
       "before": "// How far the lit colors of this vertex's quad are from varying bilinearly across it, which is split along its 0-2",
-      "after": "#if defined(VERT_CAN_FETCH_CORNERS) && !defined(VERT_HAS_a_RdhFactor)\nvec4 _lit_corner(int corner) {\n    vec4 color;\n    ivec2 lightCoord;\n    _vert_corner_attributes(corner, color, lightCoord);\n    return color * _light_color(lightCoord);\n}\n#endif\n\n// How far the lit colors of this vertex's quad are from varying bilinearly across it, which is split along its 0-2"
+      "after": "#if defined(VERT_CAN_FETCH_CORNERS) && !defined(VERT_HAS_a_RdhFactor)\nvec4 _lit_corner(int corner) {\n#ifdef CELERITAS_COMBINED_CORNER_ATTRIBUTES\n    vec4 color;\n    ivec2 lightCoord;\n    _vert_corner_attributes(corner, color, lightCoord);\n    return color * _light_color(lightCoord);\n#else\n    return _vert_corner_color(corner) * _light_color(_vert_corner_light_coord(corner));\n#endif\n}\n#endif\n\n// How far the lit colors of this vertex's quad are from varying bilinearly across it, which is split along its 0-2"
     },
     {
       "id": "shader-corner-lit-use",

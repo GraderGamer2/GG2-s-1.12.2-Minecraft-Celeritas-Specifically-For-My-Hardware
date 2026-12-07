@@ -95,6 +95,28 @@ public final class LWJGLServiceProvider {
         public void memFree(ByteBuffer b) { frees++; current = null; }
     }
 }""")
+        # Ownership stand-in: capture the exact backing storage, not a copy.
+        write("org.embeddedt.embeddium.impl.common.util", "NativeBuffer", """
+import java.nio.ByteBuffer;
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
+public final class NativeBuffer {
+    private final ByteBuffer buffer;
+    private boolean freed;
+    private NativeBuffer(ByteBuffer buffer) { this.buffer=buffer; }
+    public static NativeBuffer adoptExactAllocation(long address,int length) {
+        if(address!=0 || LWJGL.current.capacity()!=length) throw new AssertionError();
+        return new NativeBuffer(LWJGL.current);
+    }
+    public ByteBuffer getDirectBuffer() {
+        if(freed) throw new IllegalStateException();
+        return buffer.duplicate();
+    }
+    public void free() {
+        if(freed) throw new IllegalStateException();
+        freed=true;
+    }
+}
+""")
         probe = root / "Probe.java"
         probe.write_text("""
 import org.embeddedt.embeddium.impl.render.chunk.vertex.builder.ChunkMeshBufferBuilder;
@@ -143,7 +165,26 @@ public class Probe {
             check(builder.slice().getInt(0) == 99);
             builder.destroy();
         }
-        System.out.println("mesh boundary probe passed");
+        // Exact transfer must detach storage; mismatched capacity must not.
+        builder.start(100);
+        builder.push(vertices, null);
+        check(builder.takeExactAllocation(4) == null);
+        check(builder.takeExactAllocation(8) == null);
+        builder.push(vertices, null);
+        var transferred = builder.takeExactAllocation(8);
+        check(transferred != null && builder.isEmpty());
+        check(builder.takeExactAllocation(8) == null);
+        int freesBefore = LWJGL.frees;
+        builder.destroy();
+        check(LWJGL.frees == freesBefore);
+        builder.start(101);
+        builder.push(vertices, null);
+        check(transferred.getDirectBuffer().getInt(0) == 100);
+        check(transferred.getDirectBuffer().getInt(4) == 100);
+        transferred.free();
+        check(builder.slice().getInt(0) == 101);
+        builder.destroy();
+        System.out.println("mesh boundary and exact ownership transfer probe passed");
     }
 }""")
         actual = source / "common/src/main/java" / (base.replace(".", "/") + "vertex/builder/ChunkMeshBufferBuilder.java")

@@ -64,7 +64,7 @@ def main():
         skipped += int(row.get("skipped", 0))
     if total <= skipped or failed or errors:
         raise RuntimeError(f"Common regression test gate: total={total}, failures={failed}, errors={errors}, skipped={skipped}")
-    if gg2_tests < 23:
+    if gg2_tests < 25:
         raise RuntimeError("GG2 renderer tests did not all execute")
     patches = json.loads((dist / "patch-report.json").read_text())
     if not patches or any(p["status"] != "applied" for p in patches):
@@ -80,6 +80,8 @@ def main():
         "native_lifecycle_probe": "passed with allocation test double",
         "native_pool_probe": "passed with allocation test double",
         "arena_index_probe": "passed with command test double",
+        "exact_mesh_transfer_probe": "passed with ownership/allocation test doubles",
+        "vector25_equivalence": "passed (standalone candidate, not runtime integration)",
         "jar_validation": "passed", "physical_minecraft_test": "not performed",
         "performance": "not benchmarked"
     }, indent=2) + "\n")

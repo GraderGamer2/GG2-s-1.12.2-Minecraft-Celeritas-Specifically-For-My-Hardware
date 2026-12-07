@@ -620,4 +620,72 @@ public final class GG2RendererTest {
             assertNull(poll.invoke(q));
         }
     }
+
+    private static void originalMerge(int[] indices,float[] keys,int from,int to,int[] supp) {
+        int len=to-from;
+        if(len<16) {
+            org.embeddedt.embeddium.impl.util.sorting.InsertionSort.insertionSort(indices,from,to,keys);
+            return;
+        }
+        if(supp==null) supp=indices.clone();
+        int mid=(from+to)>>>1;
+        originalMerge(supp,keys,from,mid,indices);
+        originalMerge(supp,keys,mid,to,indices);
+        if(keys[supp[mid]]<=keys[supp[mid-1]]) {
+            System.arraycopy(supp,from,indices,from,len);
+            return;
+        }
+        int i=from,p=from,q=mid;
+        while(i<to) {
+            if(q>=to || p<mid && keys[supp[q]]<=keys[supp[p]]) indices[i]=supp[p++];
+            else indices[i]=supp[q++];
+            i++;
+        }
+    }
+
+    @Test
+    void bulkMergeTailPreservesOriginalIndexOrder() {
+        Random rng=new Random(7735);
+        for(int trial=0;trial<10000;trial++) {
+            int n=rng.nextInt(513);
+            float[] keys=new float[n];
+            int[] expected=new int[n];
+            for(int i=0;i<n;i++) {
+                keys[i]=switch(trial%5) {
+                    case 0 -> rng.nextInt(8);
+                    case 1 -> i;
+                    case 2 -> -i;
+                    case 3 -> Float.intBitsToFloat(rng.nextInt());
+                    default -> rng.nextFloat()*128f-64f;
+                };
+                expected[i]=i;
+            }
+            int[] actual=expected.clone();
+            originalMerge(expected,keys,0,n,null);
+            org.embeddedt.embeddium.impl.util.sorting.MergeSort.mergeSort(actual,keys);
+            assertArrayEquals(expected,actual);
+        }
+    }
+
+    @Test
+    void lightmapUnpackingPreservesEveryChannel() throws Exception {
+        Class<?> type=Class.forName("org.embeddedt.embeddium.impl.model.light.smooth.AoFaceData");
+        var ctor=type.getDeclaredConstructor();ctor.setAccessible(true);
+        Object face=ctor.newInstance();
+        Field lm=type.getDeclaredField("lm"),bl=type.getDeclaredField("bl"),sl=type.getDeclaredField("sl");
+        for(var field:new Field[]{lm,bl,sl}) field.setAccessible(true);
+        var unpack=type.getDeclaredMethod("unpackLightData");unpack.setAccessible(true);
+        var packed=(int[])lm.get(face);
+        var block=(float[])bl.get(face);
+        var sky=(float[])sl.get(face);
+        Random rng=new Random(680);
+        for(int trial=0;trial<16384;trial++){
+            for(int i=0;i<4;i++)packed[i]=rng.nextInt();
+            unpack.invoke(face);
+            for(int i=0;i<4;i++){
+                assertEquals((float)(packed[i]&255),block[i]);
+                assertEquals((float)((packed[i]>>16)&255),sky[i]);
+            }
+        }
+    }
 }
