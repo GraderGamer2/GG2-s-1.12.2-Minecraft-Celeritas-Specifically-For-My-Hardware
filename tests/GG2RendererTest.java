@@ -1039,4 +1039,40 @@ public final class GG2RendererTest {
             }
         }
     }
+
+    @Test
+    void hybridSegmentEligibilityRetainsContiguousFallback() throws Exception {
+        Class<?> buffers = Class.forName("org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildBuffers");
+        Method policy = buffers.getDeclaredMethod("shouldTakeSegments", int.class, int.class, boolean.class);
+        policy.setAccessible(true);
+        for (int parts=0; parts<=7; parts++) for (int eligible=0; eligible<=parts+1; eligible++) {
+            for (boolean hybrid : new boolean[]{false,true}) {
+                boolean expected = parts>1 && eligible>0 && eligible<=parts && (eligible==parts || hybrid);
+                assertEquals(expected, policy.invoke(null,eligible,parts,hybrid));
+            }
+        }
+    }
+
+    @Test
+    void compactNativeStoresPreserveFullVertexBytes() {
+        Random rng = new Random(680);
+        for (boolean little : new boolean[]{true,false}) {
+            var order = little ? java.nio.ByteOrder.LITTLE_ENDIAN : java.nio.ByteOrder.BIG_ENDIAN;
+            var expected = ByteBuffer.allocate(24).order(order);
+            var actual = ByteBuffer.allocate(24).order(order);
+            for (int i=0; i<100000; i++) {
+                int x=rng.nextInt(), y=rng.nextInt(), z=rng.nextInt(), low=rng.nextInt();
+                int color=rng.nextInt(), u=rng.nextInt(), v=rng.nextInt(), light=rng.nextInt(), rdh=rng.nextInt();
+                expected.putShort(0,(short)x).putShort(2,(short)y).putShort(4,(short)z).putShort(6,(short)low);
+                expected.putInt(8,color).putShort(12,(short)u).putShort(14,(short)v).putInt(16,light).putInt(20,rdh);
+                int xy=CompactChunkVertex.packShortPair(x,y,little);
+                int zl=CompactChunkVertex.packShortPair(z,low,little);
+                int uv=CompactChunkVertex.packShortPair(u,v,little);
+                actual.putLong(0,CompactChunkVertex.packWords(xy,zl,little));
+                actual.putLong(8,CompactChunkVertex.packWords(color,uv,little));
+                actual.putLong(16,CompactChunkVertex.packWords(light,rdh,little));
+                assertArrayEquals(expected.array(),actual.array());
+            }
+        }
+    }
 }

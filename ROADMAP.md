@@ -140,5 +140,12 @@ Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.
 - [x] Optional Java25 native-buffer SIMD quad index generation, aligned packed 64-bit high-precision vertex writes, worker-local Forge conversion scratch and exact optional tint table, compact shader mask simplification.
 - [x] Optional nonblocking fence status query without stack buffer, wait or flush flag; original default preserved.
 - [x] Offline conservative SIMD flag recommendation tool and direct native index benchmark, test policy and mandatory packaged verification. 204 transformations, 39 dedicated JUnit methods, all earlier gates retained.
-- [ ] Verify R12 CI/release; R11 fallback. Physically validate segmented upload with normal modpack, sorted/unsorted meshes, world reload and memory retention; compare each option separately.
+- [x] Verify R12 CI (47955730240); R12 is the last verified CI baseline. Physically validate segmented upload with normal modpack, sorted/unsorted meshes, world reload and memory retention; compare each option separately.
 - [ ] Unconditional zero-copy all layouts, broad SIMD vertex/lighting transformation, actual RDNA2 shader ISA specialization, automatic whole-game tuning and deeper GPU overlap need redesign and target measurements. Do not force speculative options or claim completion from source changes. Core development only; Dynamic Lights/DH deferred.
+
+## R13 core candidate
+
+- [x] Mixed-facing opt-in segmented ownership, compact native-word pairs, aligned partial lighting cache hoist, vanilla-like shader mask.
+- [x] Two JUnit regression methods; raise both release gates to 41; 210 guarded transformations.
+- [ ] Verify R13 CI and compare on actual hardware; R12 fallback.
+- [ ] Profile remaining explicit SIMD, driver shader specialization, CPU/GPU overlap, worker scheduling and true zero-copy before further invasive changes. Whole-game tuning remains outstanding. No claims of physical performance.
