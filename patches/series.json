@@ -1159,6 +1159,48 @@
       "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/arena/GlBufferArena.java",
       "before": "        ByteBuffer data = upload.getDataBuffer()\n                .getDirectBuffer();\n\n        int elementCount = this.elementsFor(data.remaining());\n\n        GlBufferSegment dst = this.alloc(elementCount);\n\n        if (dst == null) {\n            return false;\n        }\n\n        // Copy the data into our staging buffer, then copy it into the arena's buffer\n        this.stagingBuffer.enqueueCopy(commandList, data, this.arenaBuffer, (long)dst.getOffset() * this.stride);",
       "after": "        var data = upload.getDataBuffer();\n        int elementCount = this.elementsFor(data.getLength());\n\n        GlBufferSegment dst = this.alloc(elementCount);\n\n        if (dst == null) {\n            return false;\n        }\n\n        // One contiguous GPU allocation, even when CPU ownership is segmented.\n        // All staging implementations consume the source bytes before returning.\n        long writeOffset = (long) dst.getOffset() * this.stride;\n        int chunks = data.getChunkCount();\n        for (int chunk = 0; chunk < chunks; chunk++) {\n            ByteBuffer view = data.getChunk(chunk);\n            int length = view.remaining();\n            this.stagingBuffer.enqueueCopy(commandList, view, this.arenaBuffer, writeOffset);\n            writeOffset += length;\n        }"
+    },
+    {
+      "id": "native-vector-simple-indices",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/sorting/QuadPrimitiveType.java",
+      "before": "        long ptr = LWJGL.memAddress(indexBuffer);\n\n        for (int primitiveIndex = 0; primitiveIndex < numPrimitives; primitiveIndex++) {\n            this.writePrimitive(ptr, primitiveIndex, primitiveIndex);",
+      "after": "        if (org.embeddedt.embeddium.impl.render.chunk.sorting.NativeVectorBridge.tryFillQuadIndices(\n                indexBuffer, null, numPrimitives, this.triangulating)) return;\n        long ptr = LWJGL.memAddress(indexBuffer);\n\n        for (int primitiveIndex = 0; primitiveIndex < numPrimitives; primitiveIndex++) {\n            this.writePrimitive(ptr, primitiveIndex, primitiveIndex);"
+    },
+    {
+      "id": "native-vector-sorted-indices",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/render/chunk/compile/sorting/QuadPrimitiveType.java",
+      "before": "        long ptr = LWJGL.memAddress(indexBuffer);\n\n        for (int primitiveIndex = 0; primitiveIndex < primitiveMapping.length; primitiveIndex++) {",
+      "after": "        if (org.embeddedt.embeddium.impl.render.chunk.sorting.NativeVectorBridge.tryFillQuadIndices(\n                indexBuffer, primitiveMapping, primitiveMapping.length, this.triangulating)) return;\n        long ptr = LWJGL.memAddress(indexBuffer);\n\n        for (int primitiveIndex = 0; primitiveIndex < primitiveMapping.length; primitiveIndex++) {"
+    },
+    {
+      "id": "fence-zero-timeout-option",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/sync/GlFence.java",
+      "before": "    private final long id;\n    private boolean disposed;",
+      "after": "    private static final boolean CLIENT_POLL = Boolean.getBoolean(\"gg2.celeritas.clientFencePoll\");\n    private final long id;\n    private boolean disposed;"
+    },
+    {
+      "id": "fence-zero-timeout-poll",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/gl/sync/GlFence.java",
+      "before": "        this.checkDisposed();\n\n        int result;",
+      "after": "        this.checkDisposed();\n\n        // Optional status poll without a stack allocation, flush flag or wait.\n        if (CLIENT_POLL) {\n            int status = LWJGL.glClientWaitSync(this.id, 0, 0L);\n            if (status == GL32.GL_ALREADY_SIGNALED || status == GL32.GL_CONDITION_SATISFIED) return true;\n            if (status == GL32.GL_TIMEOUT_EXPIRED) return false;\n            throw new IllegalStateException(\"glClientWaitSync failed: \" + status);\n        }\n\n        int result;"
+    },
+    {
+      "id": "color-exact-forge-product-table",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/util/ModelQuadUtil.java",
+      "before": "    public static int mixARGBColors(int colorA, int colorB) {",
+      "after": "    // Lazy 64 KiB table for the rare two-tint case. Keep the precise\n    // legacy float rounding (integer a*b/255 is not always identical).\n    private static final class TintProducts {\n        static final byte[] TABLE = create();\n        private static byte[] create() {\n            byte[] table = new byte[65536];\n            for (int a = 0; a < 256; a++) {\n                for (int b = 0; b < 256; b++) {\n                    table[(a << 8) | b] = (byte) ((int) ((a / 255.0f) * (b / 255.0f) * 255.0f));\n                }\n            }\n            return table;\n        }\n    }\n\n    public static int mixARGBColors(int colorA, int colorB) {"
+    },
+    {
+      "id": "color-exact-forge-product-use",
+      "path": "common/src/main/java/org/embeddedt/embeddium/impl/util/ModelQuadUtil.java",
+      "before": "        int a = (int)((ColorARGB.unpackAlpha(colorA)/255.0f) * (ColorARGB.unpackAlpha(colorB)/255.0f) * 255.0f);\n        int b = (int)((ColorARGB.unpackBlue(colorA)/255.0f) * (ColorARGB.unpackBlue(colorB)/255.0f) * 255.0f);\n        int g = (int)((ColorARGB.unpackGreen(colorA)/255.0f) * (ColorARGB.unpackGreen(colorB)/255.0f) * 255.0f);\n        int r = (int)((ColorARGB.unpackRed(colorA)/255.0f) * (ColorARGB.unpackRed(colorB)/255.0f) * 255.0f);",
+      "after": "        byte[] table = TintProducts.TABLE;\n        int a = table[(ColorARGB.unpackAlpha(colorA) << 8) | ColorARGB.unpackAlpha(colorB)] & 255;\n        int b = table[(ColorARGB.unpackBlue(colorA) << 8) | ColorARGB.unpackBlue(colorB)] & 255;\n        int g = table[(ColorARGB.unpackGreen(colorA) << 8) | ColorARGB.unpackGreen(colorB)] & 255;\n        int r = table[(ColorARGB.unpackRed(colorA) << 8) | ColorARGB.unpackRed(colorB)] & 255;"
+    },
+    {
+      "id": "shader-compact-direct-draw-params",
+      "path": "common/src/main/resources/assets/sodium/shaders/include/vertex_format/compact.glsl",
+      "before": "    uint packed_draw_params = (a_LightCoord & 0xFFFFu);\n\n    _vert_position = _vert_decode_position(a_PosId);",
+      "after": "    // Both consumers mask their own final fields.\n    uint packed_draw_params = a_LightCoord;\n\n    _vert_position = _vert_decode_position(a_PosId);"
     }
   ]
 }
