@@ -1,4 +1,4 @@
-# Development handoff (R11)
+# Development handoff (R12)
 
 Repository: https://github.com/GraderGamer2/GG2-s-1.12.2-Minecraft-Celeritas-Specifically-For-My-Hardware
 
@@ -28,3 +28,6 @@ R9 CI passed run 47867874005. R10 staged with 172 transformations, 35 dedicated 
 
 ## R11 continuation update
 R10 passed CI run 47928665931; owner tested Minecraft with new Celeritas and reported normal gameplay, logs showed normal shutdown, no apparent Celeritas runtime regression. Exact installed checksum and speed not verified. R11 staged with 187 guarded transformations, 37 dedicated JUnit methods, mandatory metadata memory test double, optional 256-bit visibility frame kernel (local Java21 standalone smoke passed 4097 lengths; Java25 packaged gate pending). Read docs/R11-RENDERER-AUDIT.md. Verify live R11 CI before claiming success. R10 fallback. Core Celeritas first; Dynamic Lights, DH and JRE untouched. User wants consolidated work, not individual builds. No measured speed claims or speculative forced settings. Broader zero-copy, driver ISA and automatic tuning remain open; profile before major redesign.
+
+## R12 continuation update
+R11 passed CI (47942271859). R12 staged with 204 guarded transformations, 39 dedicated JUnit methods, optional segmented terminal mesh ownership, direct Java25 native index SIMD, zero-timeout fence poll, exact tint lookup, packed high-precision vertex stores, Forge conversion scratch reuse, shader mask simplification and offline SIMD advisor. Verify R12 live before claiming success; R11 fallback. Read docs/R12-RENDERER-AUDIT.md. User wants consolidated optimization, not many small releases. No physical hardware results available for R12, no universal zero-copy or actual RDNA2 ISA claim. No PGO, forced flags, quality reduction, new external dependency, or edits to Dynamic Lights/DH/JRE. All gates retained.

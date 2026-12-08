@@ -108,3 +108,10 @@ R2 build and publication succeeded (run 47830571003). Preserve the upstream auto
 - Skip FULL row rebase if valid contiguous mesh base offsets unchanged; bounded primitive metrics ring grows from 128 to 10000; head-job steal fast path; exact quad-relative light packing.
 - Optional 256-bit visibility frame decoding, exact 64-to-32-bit conversion, independently reversible and scalar fallback; local Java21 decoder smoke passed 4097 lengths, Java25 packaged gate pending.
 - 15 new transformations (187 total), 37 JUnit methods, new byte-addressed metadata probe, prior tests retained. R10 CI passed (47928665931); R11 pending. No measured FPS/driver ISA claims.
+
+## R12 segmented mesh and native vector candidate (staged)
+
+- Optional multi-facing segmented native ownership and contiguous GPU uploads, no CPU concatenation for fully eligible meshes; lazy materialization for legacy API, same ownership/accounting and fallback.
+- Optional separately packaged Java25 FFM/256-bit native quad index kernel for direct and triangulated, sequential and mapped orders; scalar fallback.
+- Optional zero-timeout fence poll, optional exact legacy tint product lookup, aligned packed high-precision vertex words, worker-local Forge conversion scratch and redundant compact shader mask removal.
+- Conservative offline SIMD flag recommendation tool and new native index diagnostic; preserve all previous tests, add mandatory segmented ownership/upload, native vector byte and fence lifecycle checks. 204 guarded transformations, 39 JUnit methods. R11 passed (47942271859), R12 pending. No physical benchmark claim.

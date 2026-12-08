@@ -130,5 +130,15 @@ Read `docs/DEVELOPMENT-HANDOFF.md` when continuing in a new chat.
 - [x] Sorted facing mask traversal, insertion-coalesced staging queue, atlas owner-row and neighbor fast paths, FULL metadata unchanged-base fast path, bounded primitive metrics ring, priority head steal and quad-relative light packing.
 - [x] Optional 256-bit visibility frame decoder with exact narrowing and scalar fallback, local Java21 decoder smoke across 4097 lengths; packaged Java25 equivalence/fallback gate and benchmark extended.
 - [x] 187 guarded transformations, 37 dedicated JUnit methods, mandatory mesh metadata byte-addressed test double plus all previous gates; no test bypass.
-- [ ] Verify R11 CI/release; R10 fallback. Verify visual correctness, chunk unload/reload, sorted transparency and physical GPU memory behavior.
+- [x] Verify R11 CI/release (47942271859).
+- [ ] Physical game validation of R11 and later revisions.
 - [ ] Measure optional paths independently and tune only with physical evidence. Universal zero-copy, true driver ISA specialization, GPU fence redesign and automatic whole-game tuning remain unimplemented. Existing scalar snapshot may already auto-vectorize; no claim of reduced copy bytes. Dynamic Lights and DH remain deferred.
+
+## R12 consolidated architectural candidates
+
+- [x] Optional segmented terminal mesh ownership with all-facing eligibility preflight, native accounting/lazy legacy materialization and one contiguous GPU upload allocation. Eliminates CPU concatenation for eligible cases; not universal zero-copy.
+- [x] Optional Java25 native-buffer SIMD quad index generation, aligned packed 64-bit high-precision vertex writes, worker-local Forge conversion scratch and exact optional tint table, compact shader mask simplification.
+- [x] Optional nonblocking fence status query without stack buffer, wait or flush flag; original default preserved.
+- [x] Offline conservative SIMD flag recommendation tool and direct native index benchmark, test policy and mandatory packaged verification. 204 transformations, 39 dedicated JUnit methods, all earlier gates retained.
+- [ ] Verify R12 CI/release; R11 fallback. Physically validate segmented upload with normal modpack, sorted/unsorted meshes, world reload and memory retention; compare each option separately.
+- [ ] Unconditional zero-copy all layouts, broad SIMD vertex/lighting transformation, actual RDNA2 shader ISA specialization, automatic whole-game tuning and deeper GPU overlap need redesign and target measurements. Do not force speculative options or claim completion from source changes. Core development only; Dynamic Lights/DH deferred.
