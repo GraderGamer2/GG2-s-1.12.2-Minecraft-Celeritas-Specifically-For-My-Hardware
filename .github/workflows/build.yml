@@ -132,6 +132,7 @@ jobs:
           python3 scripts/test-indirect-batch.py upstream
           python3 scripts/test-mesh-metadata.py upstream
           python3 scripts/test-fence-poll.py upstream
+          python3 scripts/recommend-vector-flags.py --self-test
           bash scripts/prepare-vector-runtime.sh upstream
           test_path=common/src/test/java/org/embeddedt/embeddium/impl/render/chunk/vertex/format/impl/GG2RendererTest.java
           test ! -e "upstream/$test_path"
@@ -235,7 +236,7 @@ jobs:
           assert report["jar_validation"] == "passed"
           assert report["common_tests"]["total"] > report["common_tests"]["skipped"]
           assert not report["common_tests"]["failed"] and not report["common_tests"]["errors"]
-          assert report["common_tests"]["gg2_executed"] >= 38
+          assert report["common_tests"]["gg2_executed"] >= 39
           assert report["native_lifecycle_probe"] == "passed with allocation test double"
           assert report["native_pool_probe"] == "passed with allocation test double"
           assert report["arena_index_probe"] == "passed with command test double"

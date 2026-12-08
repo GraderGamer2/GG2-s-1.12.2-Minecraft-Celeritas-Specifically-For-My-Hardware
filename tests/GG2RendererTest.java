@@ -1023,4 +1023,20 @@ public final class GG2RendererTest {
             assertEquals(expected,table[(a<<8)|b]&255);
         }
     }
+
+    @Test
+    void nativeWordPairsMatchSeparateStores() {
+        Random rng=new Random(7735);
+        for(boolean little:new boolean[]{true,false}){
+            var order=little?java.nio.ByteOrder.LITTLE_ENDIAN:java.nio.ByteOrder.BIG_ENDIAN;
+            var expected=ByteBuffer.allocate(8).order(order);
+            var actual=ByteBuffer.allocate(8).order(order);
+            for(int i=0;i<100000;i++){
+                int a=rng.nextInt(),b=rng.nextInt();
+                expected.putInt(0,a).putInt(4,b);
+                actual.putLong(0,VanillaLikeChunkVertex.packWords(a,b,little));
+                assertArrayEquals(expected.array(),actual.array());
+            }
+        }
+    }
 }
