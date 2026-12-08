@@ -57,6 +57,13 @@ def main():
             raise RuntimeError("Vector kernel must not be a classpath-visible class")
         if z.read(kernel_path) != (source / "common/src/main/resources" / kernel_path).read_bytes():
             raise RuntimeError("Packaged vector kernel differs from verified resource")
+        native_path = vector_path + "native-vector-kernel.bin"
+        if native_path not in names or vector_path + "NativeVectorBridge.class" not in names:
+            raise RuntimeError("Native vector runtime missing from production JAR")
+        if vector_path + "NativeVectorKernel.class" in names:
+            raise RuntimeError("Native vector kernel must remain a resource")
+        if z.read(native_path) != (source / "common/src/main/resources" / native_path).read_bytes():
+            raise RuntimeError("Packaged native vector kernel differs from verified resource")
         for license_name in ("COPYING", "COPYING.LESSER"):
             if not any(pathlib.PurePosixPath(name).name == license_name for name in names):
                 raise RuntimeError("Missing upstream license in runtime JAR: " + license_name)
@@ -72,7 +79,7 @@ def main():
         skipped += int(row.get("skipped", 0))
     if total <= skipped or failed or errors:
         raise RuntimeError(f"Common regression test gate: total={total}, failures={failed}, errors={errors}, skipped={skipped}")
-    if gg2_tests < 37:
+    if gg2_tests < 38:
         raise RuntimeError("GG2 renderer tests did not all execute")
     patches = json.loads((dist / "patch-report.json").read_text())
     if not patches or any(p["status"] != "applied" for p in patches):
@@ -92,6 +99,8 @@ def main():
         "indirect_batch_probe": "passed with memory/command test doubles",
         "mesh_metadata_probe": "passed with byte-addressed memory test double",
         "vector_visibility_equivalence": "passed (optional runtime kernel and fallback)",
+        "vector_native_indices_equivalence": "passed (optional Java25 native-buffer kernel and fallback)",
+        "segmented_ownership_probe": "passed with allocation/command test doubles",
         "vector_parallel_equivalence": "passed (optional runtime kernel and fallback)",
         "exact_mesh_transfer_probe": "passed with ownership/allocation test doubles",
         "vector25_equivalence": "passed (optional runtime kernel and fallback)",

@@ -40,10 +40,19 @@ public class CommandList {
     write(base+"common.util","NativeBuffer","""
 import java.nio.ByteBuffer;
 public class NativeBuffer {
-    private final ByteBuffer data;
-    public NativeBuffer(int size) { data=ByteBuffer.allocate(size); }
-    public int getLength() { return data.capacity(); }
-    public ByteBuffer getDirectBuffer() { return data.duplicate(); }
+    private final ByteBuffer[] chunks;
+    public NativeBuffer(int size) { chunks=new ByteBuffer[]{ByteBuffer.allocate(size)}; }
+    public NativeBuffer(byte[]... parts) {
+        chunks=new ByteBuffer[parts.length];
+        for(int i=0;i<parts.length;i++)chunks[i]=ByteBuffer.wrap(parts[i]);
+    }
+    public int getLength() { int n=0;for(ByteBuffer b:chunks)n+=b.capacity();return n; }
+    public int getChunkCount(){return chunks.length;}
+    public ByteBuffer getChunk(int i){return chunks[i].duplicate();}
+    public ByteBuffer getDirectBuffer() {
+        if(chunks.length!=1)throw new AssertionError("segmented upload materialized");
+        return chunks[0].duplicate();
+    }
 }
 """)
     write(base+"gl.arena","PendingUpload","""
@@ -126,6 +135,20 @@ public class ArenaProbe {
         var live=new LinkedHashMap<GlBufferSegment,Byte>();
         var rng=new Random(7735);
         RESIZE.invoke(a,c,128);
+        // The actual arena must use one contiguous allocation and preserve each
+        // part's exact byte length, even when boundaries are not stride aligned.
+        for(int trial=0;trial<500;trial++){
+            byte[][] parts=new byte[2+rng.nextInt(6)][];
+            int length=0;
+            for(int i=0;i<parts.length;i++){parts[i]=new byte[1+rng.nextInt(32)];rng.nextBytes(parts[i]);length+=parts[i].length;}
+            var upload=new PendingUpload(new NativeBuffer(parts));
+            check(!a.upload(c,java.util.stream.Stream.of(upload)));
+            var segment=upload.getResult();
+            check(segment.getLength()==(length+STRIDE-1)/STRIDE);
+            int offset=segment.getOffset()*STRIDE;
+            for(byte[] part:parts)for(byte value:part)check(a.getBufferObject().bytes[offset++]==value);
+            a.free(segment);validate(a,live);
+        }
         for(int step=0;step<10000;step++){
             if(!live.isEmpty()&&(live.size()>32||rng.nextInt(3)==0)){
                 var entries=new ArrayList<>(live.keySet());

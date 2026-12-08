@@ -201,8 +201,41 @@ public final class NativeLifecycleProbe {
             throw new AssertionError("zero length accepted");
         } catch(IllegalArgumentException expected) {}
     }
+    static void segmentedProbe() throws Exception {
+        empty();
+        for(int trial=0;trial<256;trial++){
+            NativeBuffer a=new NativeBuffer(8),b=new NativeBuffer(12);
+            a.getDirectBuffer().putLong(0,123456789L);
+            b.getDirectBuffer().putInt(0,42).putLong(4,987654321L);
+            try { NativeBuffer.joinOwned(new NativeBuffer[]{a,a});throw new AssertionError(); }
+            catch(IllegalArgumentException expected){}
+            NativeBuffer joined=NativeBuffer.joinOwned(new NativeBuffer[]{a,b});
+            check(joined.getLength()==20 && joined.getChunkCount()==2 && tracked()==2);
+            check(joined.getChunk(0).getLong(0)==123456789L);
+            check(joined.getChunk(1).getInt(0)==42 && joined.getChunk(1).getLong(4)==987654321L);
+            if((trial&1)==0){
+                ByteBuffer merged=joined.getDirectBuffer();
+                check(joined.getChunkCount()==1 && tracked()==1);
+                check(merged.getLong(0)==123456789L && merged.getInt(8)==42 && merged.getLong(12)==987654321L);
+                merged.putInt(8,88);
+                check(joined.getChunk(0).getInt(8)==88);
+                fails(a::getDirectBuffer);fails(b::getDirectBuffer);
+            }
+            joined.free();fails(joined::free);fails(joined::getDirectBuffer);fails(joined::getChunkCount);
+            fails(a::getDirectBuffer);fails(b::getDirectBuffer);
+            NativeBuffer.trimPool();empty();
+        }
+        // Simulate GC of the composite's constituent native owners. Their
+        // independent tracking keys must remain the only accounting records.
+        NativeBuffer a=new NativeBuffer(8),b=new NativeBuffer(12);
+        NativeBuffer joined=NativeBuffer.joinOwned(new NativeBuffer[]{a,b});
+        check(joined.getChunkCount()==2 && tracked()==2);
+        key(a).enqueue();key(b).enqueue();NativeBuffer.reclaim(false);empty();
+        System.out.println("Segmented owner and lazy materialization probe passed");
+    }
     public static void main(String[] args) throws Exception {
         adoptionProbe();
+        segmentedProbe();
         long address=LWJGL.nmemAlloc(128);
         LWJGL.memByteBuffer(address,128).putInt(0,56789);
         var prefix=NativeBuffer.adoptAllocation(address,64,128);

@@ -108,6 +108,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
           java-version: '21'
           cache: gradle
           cache-dependency-path: |
@@ -156,6 +160,7 @@ jobs:
           mapfile -t jars < <(find upstream/build/libs -type f -name 'celeritas-forge-mc12.2-*-dev.jar' ! -name '*-dev-dev.jar')
           test "${#jars[@]}" -eq 1
           bash scripts/benchmark-vector.sh --jar "${jars[0]}" --verify
+          bash scripts/benchmark-native-vector.sh "${jars[0]}" --verify
       - name: Validate production JAR and package release
         shell: bash
         run: |
@@ -229,7 +234,7 @@ jobs:
           assert report["jar_validation"] == "passed"
           assert report["common_tests"]["total"] > report["common_tests"]["skipped"]
           assert not report["common_tests"]["failed"] and not report["common_tests"]["errors"]
-          assert report["common_tests"]["gg2_executed"] >= 37
+          assert report["common_tests"]["gg2_executed"] >= 38
           assert report["native_lifecycle_probe"] == "passed with allocation test double"
           assert report["native_pool_probe"] == "passed with allocation test double"
           assert report["arena_index_probe"] == "passed with command test double"
@@ -237,6 +242,8 @@ jobs:
           assert report["indirect_batch_probe"] == "passed with memory/command test doubles"
           assert report["mesh_metadata_probe"] == "passed with byte-addressed memory test double"
           assert report["vector_visibility_equivalence"] == "passed (optional runtime kernel and fallback)"
+          assert report["vector_native_indices_equivalence"] == "passed (optional Java25 native-buffer kernel and fallback)"
+          assert report["segmented_ownership_probe"] == "passed with allocation/command test doubles"
           assert report["vector_parallel_equivalence"] == "passed (optional runtime kernel and fallback)"
           assert report["exact_mesh_transfer_probe"] == "passed with ownership/allocation test doubles"
           assert report["vector25_equivalence"] == "passed (optional runtime kernel and fallback)"

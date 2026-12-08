@@ -1010,4 +1010,17 @@ public final class GG2RendererTest {
         assertEquals(23000,metrics.getObservationsInLastTimeInterval());
         assertEquals(10000,((long[])storage.get(metrics)).length);
     }
+
+    @Test
+    void exactTintLookupMatchesLegacyRounding() throws Exception {
+        Class<?> holder=Class.forName("org.embeddedt.embeddium.impl.util.ModelQuadUtil$TintProducts");
+        Method create=holder.getDeclaredMethod("create");
+        create.setAccessible(true);
+        byte[] table=(byte[])create.invoke(null);
+        assertEquals(65536,table.length);
+        for(int a=0;a<256;a++)for(int b=0;b<256;b++){
+            int expected=(int)((a/255.0f)*(b/255.0f)*255.0f);
+            assertEquals(expected,table[(a<<8)|b]&255);
+        }
+    }
 }

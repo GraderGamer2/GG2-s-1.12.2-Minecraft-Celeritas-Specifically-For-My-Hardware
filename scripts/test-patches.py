@@ -221,6 +221,10 @@ public class Probe {
         check(merged.getDirectBuffer().getInt(0)==105 && merged.getDirectBuffer().getInt(4)==107);
         builder.start(108);
         builder.push(vertices,null);
+        check(builder.getWrittenBytes()==4);
+        check(!builder.canTakeAllocation(4,3));
+        check(builder.canTakeAllocation(4,4));
+        check(builder.count()==1 && builder.slice().getInt(0)==108);
         builder.destroy();
         check(merged.getDirectBuffer().getInt(0)==105 && merged.getDirectBuffer().getInt(4)==107);
         merged.free();
