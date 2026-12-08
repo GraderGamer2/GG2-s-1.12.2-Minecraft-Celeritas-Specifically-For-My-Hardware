@@ -101,6 +101,7 @@ def main():
         "vector_visibility_equivalence": "passed (optional runtime kernel and fallback)",
         "vector_native_indices_equivalence": "passed (optional Java25 native-buffer kernel and fallback)",
         "segmented_ownership_probe": "passed with allocation/command test doubles",
+        "fence_poll_probe": "passed with GL status test double",
         "vector_parallel_equivalence": "passed (optional runtime kernel and fallback)",
         "exact_mesh_transfer_probe": "passed with ownership/allocation test doubles",
         "vector25_equivalence": "passed (optional runtime kernel and fallback)",
